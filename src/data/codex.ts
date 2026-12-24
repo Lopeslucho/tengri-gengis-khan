@@ -1,0 +1,243 @@
+import type { CodexEntry } from '../types/game';
+
+export const CODEX_CATEGORIES = [
+  { id: 'personajes', label: 'Personajes' },
+  { id: 'tacticas', label: 'Tácticas' },
+  { id: 'leyes', label: 'Leyes y Yam' },
+  { id: 'batallas', label: 'Batallas' },
+  { id: 'pueblos', label: 'Pueblos' },
+  { id: 'ruta_seda', label: 'Ruta de la Seda' },
+] as const;
+
+export const CODEX_ENTRIES: CodexEntry[] = [
+  // Personajes
+  {
+    id: 'cd_temujin',
+    category: 'personajes',
+    title: 'Temüjin / Gengis Khan',
+    subtitle: 'El Soberano Universal',
+    period: '1162–1227',
+    source: 'La Historia Secreta de los Mongoles §59–268',
+    body: 'Nacido en Delüün Boldog junto al río Onon, Temüjin fue abandonado junto a su madre y hermanos tras el envenenamiento de su padre Yesügei. Superviviente tenaz, ascendió rompiendo las jerarquías de sangre y construyendo una confederación meritocrática que en 1206 lo proclamó Gengis Khan.\n\nSu genio no residió únicamente en el combate: instauró un código legal (Yassa), adoptó la escritura uigur, protegió el comercio transcontinental y creó la red de mensajeros más veloz de la era premoderna.',
+  },
+  {
+    id: 'cd_borte',
+    category: 'personajes',
+    title: 'Börte Ujin',
+    subtitle: 'Primera Emperatriz (Khatun)',
+    period: 'c. 1161–1230',
+    source: 'La Historia Secreta §66, §118, §245',
+    body: 'Prometida de Temüjin desde la infancia, Börte fue pieza fundamental del imperio. Su rescate tras ser raptada por los merkits marcó el inicio de la gran campaña de Temüjin.\n\nA lo largo de su vida actuó como consejera política clave: recomendó romper con Jamukha antes de que traicionara a su esposo y frenó el ascenso desmedido del chamán Teb Tenggeri.',
+  },
+  {
+    id: 'cd_subotai',
+    category: 'personajes',
+    title: 'Subotai Ba’atur',
+    subtitle: 'Uno de los Cuatro Perros de Guerra',
+    period: '1175–1248',
+    source: 'Yuan Shi, cap. 121',
+    body: 'De origen uriankhai e hijo de un herrero, Subotai se convirtió en el mayor estratega militar de la historia medieval. Participó en más de veinte campañas, conquistó o sometió treinta y dos naciones y ganó decenas de batallas campales desde el mar del Japón hasta Hungría.\n\nSus maniobras de columnas coordinadas a cientos de kilómetros de distancia anticiparon el arte operacional moderno.',
+  },
+  {
+    id: 'cd_jebe',
+    category: 'personajes',
+    title: 'Jebe Noyan («La Flecha»)',
+    subtitle: 'Maestro de la Vanguardia',
+    period: 'm. 1223',
+    source: 'La Historia Secreta §147',
+    body: 'Originalmente llamado Zurgadai, disparó una flecha que abatió al caballo de Temüjin durante el choque contra los tayichi’ud. Su valentía al confesarlo impresionó tanto al Khan que lo incorporó a sus filas bajo el nombre de Jebe («flecha»).\n\nConquistó Qara Khitai liberando a sus musulmanes del opresor Küchlüg y cabalgó junto a Subotai alrededor del mar Caspio hasta la victoria del río Kalka.',
+  },
+  {
+    id: 'cd_muqali',
+    category: 'personajes',
+    title: 'Muqali Guyang',
+    subtitle: 'Virrey del Norte de China',
+    period: '1170–1223',
+    source: 'Yuan Shi, cap. 119',
+    body: 'Miembro de los Cuatro Corceles, Muqali fue designado comandante supremo del frente contra la dinastía Jin mientras Gengis Khan marchaba hacia Corasmia. Combinó ejércitos mongoles con rebeldes kitán y chinos desertores para desmantelar sistemáticamente las fortalezas jurchen.',
+  },
+  {
+    id: 'cd_yelu',
+    category: 'personajes',
+    title: 'Yelü Chucai',
+    subtitle: 'Canciller Kitán',
+    period: '1190–1244',
+    source: 'Yuan Shi, cap. 146',
+    body: 'Descendiente de la familia real kitán de la dinastía Liao, astrónomo y erudito confuciano-budista. Salvó al norte de China de ser convertido en pastura demostrando el inmenso potencial de una tributación ordenada sobre campesinos y artesanos.',
+  },
+  {
+    id: 'cd_jamukha',
+    category: 'personajes',
+    title: 'Jamukha Gurkhan',
+    subtitle: 'El Anda Trágico',
+    period: 'm. 1205',
+    source: 'La Historia Secreta §116–201',
+    body: 'Hermano de sangre (anda) de Temüjin desde la niñez y brillantes táctico estepario. Su ruptura con Temüjin refleja el choque entre el viejo sistema aristocrático tribal y la meritocracia centralizadora del nuevo imperio.',
+  },
+  {
+    id: 'cd_shigi',
+    category: 'personajes',
+    title: 'Shigi Qutuqu',
+    subtitle: 'Primer Juez Supremo (Jarquchi)',
+    period: '1180–1262',
+    source: 'La Historia Secreta §203',
+    body: 'Huérfano tártaro adoptado por Hoelun. Fue nombrado juez supremo y encargado de registrar sentencias, censos y repartos de población en el Kökö Debter (Libro Azul).',
+  },
+
+  // Tácticas
+  {
+    id: 'cd_mangudai',
+    category: 'tacticas',
+    title: 'Retirada Fingida (Mangudai)',
+    subtitle: 'El arte de vencer huyendo',
+    body: 'Una vanguardia ligera hostigaba al enemigo y simulaba entrar en pánico, huyendo durante horas —o hasta nueve días, como en el río Kalka— mientras disparaba hacia atrás (tiro parto). Cuando los perseguidores rompían formación y agotaban sus caballos, chocaban contra reservas frescas emboscadas.',
+  },
+  {
+    id: 'cd_nerge',
+    category: 'tacticas',
+    title: 'Gran Cerco (Nerge)',
+    subtitle: 'De la cacería invernal a la aniquilación',
+    body: 'Cada invierno los mongoles formaban un anillo de decenas de kilómetros para acorralar fauna salvaje hacia un centro común. En la guerra, las mismas alas de caballería rodeaban al ejército enemigo cortando toda vía de escape y destruyendo su moral.',
+  },
+  {
+    id: 'cd_parthian',
+    category: 'tacticas',
+    title: 'Tiro Parto y Arco Compuesto',
+    subtitle: 'Superioridad balística móvil',
+    body: 'Construido con madera de abedul, cuerno de búfalo y tendón unido con cola de pescado, el arco compuesto mongol podía arrojar flechas perforantes a más de 250 metros. Los estribos permitían al jinete girar el torso 180° y disparar en pleno galope durante el instante de suspensión de los cascos.',
+  },
+  {
+    id: 'cd_horses_logistics',
+    category: 'tacticas',
+    title: 'Logística de Remudas',
+    subtitle: 'Tres a cinco caballos por guerrero',
+    body: 'Cada soldado mongol viajaba con entre 3 y 5 caballos resistentes de la estepa, cambiando de montura al fatigarse una. Esto permitía marchas de más de 100 km diarios sin depender de largos trenes de carretas.',
+  },
+  {
+    id: 'cd_siege_artillery',
+    category: 'tacticas',
+    title: 'Ingeniería de Asedio y Pólvora',
+    subtitle: 'Asimilación tecnológica acelerada',
+    body: 'Aunque los mongoles eran nómadas, jamás despreciaron la ciencia de los vencidos. Reclutaron ingenieros chinos, tanguts y persas para construir trabuquetes de tracción, contrapeso (Huihui Pao), bombas de pólvora Zhentianlei y desvíos fluviales.',
+  },
+  {
+    id: 'cd_three_tents',
+    category: 'tacticas',
+    title: 'Doctrina de las Tres Tiendas',
+    subtitle: 'Guerra psicológica en asedios',
+    body: 'Primer día: tienda blanca (rendición sin daño y protección). Segundo día: tienda roja (saqueo y servidumbre de artesanos). Tercer día: tienda negra (aniquilación ejemplar para aterrorizar a la siguiente ciudad).',
+  },
+
+  // Leyes y Yam
+  {
+    id: 'cd_yassa',
+    category: 'leyes',
+    title: 'El Gran Yassa (Ikh Zasag)',
+    subtitle: 'Código imperial mongol',
+    body: 'Conjunto de edictos y precedentes atribuidos a Gengis Khan: pena de muerte por traición, saqueo sin permiso o robo de caballos; libertad de culto y exención fiscal al clero; respeto estricto a embajadores; organización decimal del ejército.',
+  },
+  {
+    id: 'cd_yam',
+    category: 'leyes',
+    title: 'Red Postal Yam (Örtöö)',
+    subtitle: 'Arterias de inteligencia imperial',
+    body: 'Estaciones de relevo situadas cada 30–40 km a lo largo de toda Eurasia, dotadas de caballos frescos, escolta y provisiones. Los mensajeros portaban tablillas paiza de oro, plata o madera que garantizaban prioridad absoluta.',
+  },
+  {
+    id: 'cd_paiza',
+    category: 'leyes',
+    title: 'Tablillas Paiza (Gerege)',
+    subtitle: 'Pasaporte y sello de autoridad',
+    body: 'Placas metálicas inscritas en escritura uigur o phagspa que otorgaban inmunidad diplomática y derecho a requisar caballos y víveres en cada estación Yam del imperio.',
+  },
+  {
+    id: 'cd_koko_debter',
+    category: 'leyes',
+    title: 'El Libro Azul (Kökö Debter)',
+    subtitle: 'Archivo legal de Shigi Qutuqu',
+    body: 'Registro oficial escrito en tinta sobre papel azul donde se documentaron los decretos de distribución de pueblos, precedentes judiciales y normas de la corte mongola.',
+  },
+
+  // Batallas
+  {
+    id: 'cd_bat_chakirmaut',
+    category: 'batallas',
+    title: 'Chakirmaut (1204)',
+    subtitle: 'Unificación definitiva de Mongolia',
+    body: 'Para ocultar la inferioridad numérica, Temüjin ordenó que cada guerrero encendiera cinco fogatas nocturnas. La maniobra fracturó la moral de los naimanos y precipitó la caída de Tayang Khan.',
+  },
+  {
+    id: 'cd_bat_yehuling',
+    category: 'batallas',
+    title: 'Paso de Yehuling (1211)',
+    subtitle: 'La brecha hacia el norte de China',
+    body: 'Al enfrentarse a un enorme ejército de la dinastía Jin atrapado en terreno montañoso, las columnas mongolas neutralizaron el paso y desencadenaron una fuga desordenada que cambió el equilibrio en Asia Oriental.',
+  },
+  {
+    id: 'cd_bat_zhongdu',
+    category: 'batallas',
+    title: 'Asedio de Zhongdu (1215)',
+    subtitle: 'La caída de la capital Jin',
+    body: 'Zhongdu cayó tras meses de bloqueo logístico y deserción de oficiales kitán. Su captura dotó al imperio de artesanos, imprentas y técnicos en pólvora.',
+  },
+  {
+    id: 'cd_bat_samarkand',
+    category: 'batallas',
+    title: 'Samarcanda (1220)',
+    subtitle: 'Corazón de Transoxiana',
+    body: 'Rodeada tras la sorprendente travesía por el desierto de Kyzylkum sobre Bukhara, la gran metrópoli del Sha corasmio capituló en apenas cinco días.',
+  },
+  {
+    id: 'cd_bat_kalka',
+    category: 'batallas',
+    title: 'Río Kalka (1223)',
+    subtitle: 'La obra maestra de Subotai y Jebe',
+    body: 'Tras una retirada fingida de nueve días, apenas 20.000 mongoles aniquilaron a una coalición dividida de príncipes rusos y caballeros cumanos en la estepa póntica.',
+  },
+
+  // Pueblos
+  {
+    id: 'cd_kerait',
+    category: 'pueblos',
+    title: 'Keraitas y Cristianismo Nestoriano',
+    subtitle: 'Aliados y rivales del centro mongol',
+    body: 'Poderosa confederación de Mongolia central cuya élite profesaba el cristianismo nestoriano de la Iglesia de Oriente. Su soberano Toghrul (Ong Khan) fue protector inicial de Temüjin antes de la guerra de 1203.',
+  },
+  {
+    id: 'cd_uyghurs',
+    category: 'pueblos',
+    title: 'Los Uigures de Turpan',
+    subtitle: 'Maestros de la pluma y el comercio',
+    body: 'Al someterse pacíficamente en 1209, los uigures aportaron al joven Imperio Mongol su alfabeto vertical, experiencia administrativa y conexiones comerciales por el Tarim.',
+  },
+  {
+    id: 'cd_xia',
+    category: 'pueblos',
+    title: 'Xia Occidental (Tangut)',
+    subtitle: 'Guerreros de los canales del río Amarillo',
+    body: 'Estado budista establecido en el corredor de Hexi y Ningxia. Sirvió como primer laboratorio de asedio contra ciudades amuralladas y cayó definitivamente en 1227.',
+  },
+  {
+    id: 'cd_khwarazm',
+    category: 'pueblos',
+    title: 'El Imperio Corasmio',
+    subtitle: 'Potencia islámica dividida internamente',
+    body: 'A pesar de sus inmensas riquezas urbanas en Samarcanda, Bukhara y Urgench, el imperio sufría una aguda fractura política entre el Sha Muhammad II y su madre Terken Khatun, lo cual impidió un frente unificado.',
+  },
+
+  // Ruta de la Seda
+  {
+    id: 'cd_ortogh',
+    category: 'ruta_seda',
+    title: 'Asociaciones Ortogh',
+    subtitle: 'Banca y caravanas de Eurasia',
+    body: 'Sociedades comerciales financiadas por príncipes y aristócratas mongoles que prestaban plata a mercaderes musulmanes y uigures para transportar seda, porcelana, jade y especias entre China y Persia.',
+  },
+  {
+    id: 'cd_pax_mongolica',
+    category: 'ruta_seda',
+    title: 'Hacia la Pax Mongolica',
+    subtitle: 'Intercambio global de ideas y técnicas',
+    body: 'La unificación bajo una sola ley y la red de seguridad de los caminos permitió un flujo inédito de astronomía, medicina, papel, pólvora, mapas y relatos de viajeros como Marco Polo e Ibn Battuta.',
+  },
+];
