@@ -1,3 +1,4 @@
+import { artUrl } from '../data/art';
 import { CHAPTERS } from '../data/chapters';
 import { cloneInitialCharacters } from '../data/characters';
 import { HISTORICAL_EVENTS } from '../data/events';
@@ -1295,7 +1296,7 @@ export function buildBattleConfigFromCampaign(state: CampaignState): BattleConfi
       ? (rs.sabotaged ? '¡Tus espías debilitaron las murallas! Abre brecha rápido con trabuquetes o asalta la puerta.' : 'Usa Trabuquetes o flanqueo prolongado para quebrar la puerta principal.')
       : 'Observa la elipse del viento, conserva flechas cuando sea adverso y usa Retirada Mangudai para cebar enemigos.',
     historicalOutcome: `La caída de ${region.name} abrirá una nueva etapa en la crónica imperial.`,
-    image: pb.isSiege ? '/assets/art/siege_zhongdu_samarkand.jpg' : '/assets/art/battle_steppe_cavalry.jpg',
+    image: pb.isSiege ? artUrl('siege_zhongdu_samarkand.jpg') : artUrl('battle_steppe_cavalry.jpg'),
     biome: region.biome,
     weather: state.season === 'winter' ? 'snow' : region.biome === 'desert_oasis' ? 'dust' : 'clear',
     windAngle: ((state.turn * 73) % 100) / 100 * Math.PI * 2 - Math.PI,
@@ -1739,9 +1740,62 @@ export function advanceSeason(state: CampaignState): CampaignState {
     }
   }
 
+  // Active Enemy Strategic AI: muster reinforcements & launch cross-border raids
+  let aiArmies = [...state.armies];
+  for (const r of REGIONS) {
+    const rs = nextRegions[r.id];
+    if (rs.owner === 'borjigin') continue;
+    const dip = nextDip[rs.owner];
+    if (!dip || dip.status !== 'war') continue;
+    // Every 2 seasons reinforce garrison/army at war
+    if ((state.turn + 1) % 2 === 0 && rs.garrisonStrength < 460) {
+      nextRegions[r.id] = { ...rs, garrisonStrength: Math.min(480, rs.garrisonStrength + 22) };
+      const existing = aiArmies.find((a) => a.owner === rs.owner && a.regionId === r.id);
+      if (existing && totalSquads(existing.units) < 7 && (state.turn + 1) % 4 === 0) {
+        const reinforceType = FACTIONS[rs.owner].preferredUnits[0] ?? 'auxiliary_infantry';
+        aiArmies = aiArmies.map((a) =>
+          a.id === existing.id ? { ...a, units: { ...a.units, [reinforceType]: (a.units[reinforceType] ?? 0) + 1 } } : a,
+        );
+      }
+    }
+  }
+
+  let raidDefenseBattle = state.pendingBattle;
+  if (!raidDefenseBattle && state.turn >= 3) {
+    for (const enemyArmy of aiArmies) {
+      if (enemyArmy.owner === 'borjigin') continue;
+      if (nextDip[enemyArmy.owner]?.status !== 'war') continue;
+      const origin = REGION_MAP[enemyArmy.regionId];
+      if (!origin) continue;
+      const playerNeighbors = origin.neighbors.filter((nid) => nextRegions[nid]?.owner === 'borjigin');
+      if (playerNeighbors.length === 0) continue;
+      // Only strike if enemy army significantly threatens an undefended border
+      const targetId = playerNeighbors.find((nid) => !aiArmies.some((a) => a.owner === 'borjigin' && a.regionId === nid));
+      const enemyPower = estimateArmyPower(enemyArmy.units);
+      if (targetId && enemyPower >= 3200 && Math.random() < (state.difficulty === 'cronista' ? 0.08 : state.difficulty === 'noyan' ? 0.16 : 0.28)) {
+        const targetReg = REGION_MAP[targetId];
+        nextRegions[targetId] = {
+          ...nextRegions[targetId],
+          devastation: Math.min(65, nextRegions[targetId].devastation + 8),
+          unrest: Math.min(100, nextRegions[targetId].unrest + 6),
+        };
+        nextResources.silver = Math.max(0, nextResources.silver - 28);
+        chronicle.push({
+          turn: state.turn + 1,
+          year: nextYear,
+          season: nextSeason,
+          title: `Incursión de ${FACTIONS[enemyArmy.owner].shortName}`,
+          text: `${enemyArmy.name} saqueó la frontera de ${targetReg.name} (-28 plata, +6 agitación). ¡Refuerza tus fronteras!`,
+          type: 'battle',
+        });
+        break;
+      }
+    }
+  }
+
   // Reset army moves and mark supply stretch
   const shortage = netHorses < 0 || netSupplies < 0;
-  const nextArmies = state.armies.map((a) => {
+  const nextArmies = aiArmies.map((a) => {
     if (a.owner !== 'borjigin') return a;
     const linked = isRegionSupplyLinked(state, a.regionId);
     return {

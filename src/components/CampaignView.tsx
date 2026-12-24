@@ -95,7 +95,7 @@ export function CampaignView({
 }: CampaignViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const [cam, setCam] = useState<MapCamera>({ x: MAP_W * 0.62, y: MAP_H * 0.44, zoom: 1.08 });
+  const [cam, setCam] = useState<MapCamera>({ x: MAP_W * 0.65, y: MAP_H * 0.36, zoom: 1.25 });
   const [hoveredRegionId, setHoveredRegionId] = useState<string | null>(null);
   const [moveMode, setMoveMode] = useState(false);
   const dragRef = useRef<{ active: boolean; sx: number; sy: number; cx: number; cy: number; moved: boolean }>({

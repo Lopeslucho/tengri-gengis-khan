@@ -1,3 +1,4 @@
+import { artUrl } from '../data/art';
 import { REGION_MAP } from '../data/regions';
 import type { ConquestDoctrine, PendingConquest } from '../types/game';
 
@@ -14,7 +15,7 @@ export function ConquestChoiceModal({ conquest, onChoose }: ConquestChoiceModalP
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Doctrina de las Tres Tiendas">
       <div className="modal-frame">
         <div className="modal-hero-banner">
-          <img src="/assets/art/siege_zhongdu_samarkand.jpg" alt={`Caída de ${region.name}`} />
+          <img src={artUrl('siege_zhongdu_samarkand.jpg')} alt={`Caída de ${region.name}`} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
           <div className="modal-hero-scrim" />
           <div className="modal-hero-caption">
             <div>

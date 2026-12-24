@@ -1,3 +1,4 @@
+import { artUrl } from '../data/art';
 import { useState } from 'react';
 import { Award, BookOpen, Compass, Flame, FolderOpen, Play, Swords, Volume2, VolumeX } from 'lucide-react';
 import { getMostRecentSaveMeta } from '../engine/saveSystem';
@@ -42,7 +43,7 @@ export function MainMenu({
   return (
     <main className="menu-screen">
       <img
-        src="/assets/art/hero_temujin_banner.jpg"
+        src={artUrl('hero_temujin_banner.jpg')}
         alt="Gengis Khan alzando el Nueve Estandarte sobre el valle del río Onon"
         className="menu-backdrop"
       />

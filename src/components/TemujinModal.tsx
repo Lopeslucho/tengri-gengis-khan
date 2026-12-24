@@ -1,3 +1,4 @@
+import { artUrl } from '../data/art';
 import { Lock, Sparkles, X } from 'lucide-react';
 import { getKhanAge, getKhanLifeStage, KHAN_BRANCHES, KHAN_VIRTUES } from '../data/temujinRpg';
 import type { CampaignState } from '../types/game';
@@ -19,7 +20,7 @@ export function TemujinModal({ state, onUnlockVirtue, onClose }: TemujinModalPro
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <img
-              src="/assets/art/portrait_temujin.jpg"
+              src={artUrl('portrait_temujin.jpg')}
               alt="Temüjin, Gengis Khan"
               className="char-portrait"
               style={{ width: 64, height: 64 }}

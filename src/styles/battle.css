@@ -423,6 +423,14 @@
     display: none;
   }
   .balance-bar-wrap {
-    max-width: 160px;
+    max-width: 145px;
+  }
+  .order-btn,
+  .speed-btn {
+    min-height: 38px;
+    padding: 7px 11px;
+  }
+  .battle-console {
+    padding: 8px 10px;
   }
 }

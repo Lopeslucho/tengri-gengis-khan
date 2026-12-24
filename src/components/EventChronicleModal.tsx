@@ -11,7 +11,7 @@ export function EventChronicleModal({ event, onChoose }: EventChronicleModalProp
       <div className="modal-frame modal-narrow">
         {event.image && (
           <div className="modal-hero-banner">
-            <img src={event.image} alt={event.title} />
+            <img src={event.image} alt={event.title} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
             <div className="modal-hero-scrim" />
             <div className="modal-hero-caption">
               <div>

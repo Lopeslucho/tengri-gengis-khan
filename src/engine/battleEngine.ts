@@ -3,17 +3,26 @@ import { FACTIONS } from '../data/factions';
 import { UNIT_STATS } from '../data/units';
 import type {
   BattleConfig,
+  BattleFormation,
   BattleModifiers,
   BattleOrder,
   BattleSquad,
   BattleState,
+  BattleStats,
   CombatForecast,
   TerrainFeature,
   WallSegment,
 } from '../types/game';
 
-export const BATTLE_WORLD_W = 1120;
-export const BATTLE_WORLD_H = 660;
+export const BATTLE_WORLD_W = 2000;
+export const BATTLE_WORLD_H = 1250;
+
+// Historical battle presets were authored in 1120x660 coordinates; scale cleanly to 2000x1250!
+const BASE_AUTHOR_W = 1120;
+const BASE_AUTHOR_H = 660;
+const SX = BATTLE_WORLD_W / BASE_AUTHOR_W;
+const SY = BATTLE_WORLD_H / BASE_AUTHOR_H;
+const SR = (SX + SY) / 2;
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
   return Math.hypot(bx - ax, by - ay);
@@ -21,6 +30,13 @@ function dist(ax: number, ay: number, bx: number, by: number): number {
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
+}
+
+function angleDiffAbs(a: number, b: number): number {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return Math.abs(d);
 }
 
 function defaultModifiers(override?: Partial<BattleModifiers>): BattleModifiers {
@@ -45,6 +61,28 @@ export function createBattleState(config: BattleConfig): BattleState {
   const pFaction = FACTIONS[config.playerFaction];
   const eFaction = FACTIONS[config.enemyFaction];
 
+  // Auto-scale terrain & walls if authored on the legacy 1120x660 grid
+  const needsScale = config.terrain.every((t) => t.x + t.w <= 1160) && (config.walls ?? []).every((w) => w.x + w.w <= 1160);
+  const scaledTerrain: TerrainFeature[] = needsScale
+    ? config.terrain.map((t) => ({
+        ...t,
+        x: t.x * SX,
+        y: t.y * SY,
+        w: t.w * SX,
+        h: t.h * SY,
+      }))
+    : config.terrain;
+
+  const scaledWalls: WallSegment[] = (config.walls ?? []).map((w) => ({
+    ...w,
+    x: needsScale ? w.x * SX : w.x,
+    y: needsScale ? w.y * SY : w.y,
+    w: needsScale ? w.w * SX : w.w,
+    h: needsScale ? w.h * SY : w.h,
+    breached: w.hp <= 0,
+    fireCooldown: 2.5,
+  }));
+
   const makeSquad = (
     item: BattleConfig['playerForces'][number],
     side: 'player' | 'enemy',
@@ -59,11 +97,19 @@ export function createBattleState(config: BattleConfig): BattleState {
       25,
       100,
     );
-    const defaultX = side === 'player' ? 220 + (idx % 2) * 85 : 790 + (idx % 2) * 75;
-    const defaultY = 140 + (idx % 5) * 95;
-    const x = item.x ?? defaultX;
-    const y = item.y ?? defaultY;
+    const defaultX = side === 'player' ? 380 + (idx % 2) * 140 : 1400 + (idx % 2) * 140;
+    const defaultY = 230 + (idx % 5) * 185;
+    const x = item.x !== undefined ? (needsScale ? item.x * SX : item.x) : defaultX;
+    const y = item.y !== undefined ? (needsScale ? item.y * SY : item.y) : defaultY;
     const f = side === 'player' ? pFaction : eFaction;
+    const formation: BattleFormation = s.isRanged
+      ? 'loose'
+      : s.isMounted && !s.isRanged
+        ? 'wedge'
+        : s.archetype === 'auxiliary_infantry'
+          ? 'shieldwall'
+          : 'line';
+
     return {
       id: `${side}_${idx}_${item.archetype}`,
       name: item.name,
@@ -85,6 +131,8 @@ export function createBattleState(config: BattleConfig): BattleState {
       maxAmmo,
       reloadTimer: 0.4 + (idx % 3) * 0.25,
       holdFire: false,
+      formation,
+      isSpotted: side === 'player' || !config.isSiege,
       order: side === 'player' ? (s.isRanged && !s.isSiege ? 'skirmish_carousel' : 'hold') : 'hold',
       targetX: x,
       targetY: y,
@@ -108,22 +156,17 @@ export function createBattleState(config: BattleConfig): BattleState {
     };
   };
 
+  const scaledConfig: BattleConfig = { ...config, terrain: scaledTerrain };
   const squads: BattleSquad[] = [
     ...config.playerForces.map((p, idx) => makeSquad(p, 'player', idx)),
     ...config.enemyForces.map((e, idx) => makeSquad(e, 'enemy', idx)),
   ];
 
-  const walls: WallSegment[] = (config.walls ?? []).map((w) => ({
-    ...w,
-    breached: w.hp <= 0,
-    fireCooldown: 2.5,
-  }));
-
   const pStart = squads.filter((s) => s.side === 'player').reduce((sum, s) => sum + s.maxTroops, 0);
   const eStart = squads.filter((s) => s.side === 'enemy').reduce((sum, s) => sum + s.maxTroops, 0);
 
   return {
-    config,
+    config: scaledConfig,
     modifiers: mods,
     worldWidth: BATTLE_WORLD_W,
     worldHeight: BATTLE_WORLD_H,
@@ -135,16 +178,18 @@ export function createBattleState(config: BattleConfig): BattleState {
     windAngle: config.windAngle,
     windStrength: config.windStrength,
     squads,
-    walls,
+    walls: scaledWalls,
     projectiles: [],
     particles: [],
     callouts: [],
-    supplyCamp: { x: 88, y: 330, radius: 74, ammoPool: 900, maxAmmoPool: 900 },
+    supplyCamp: { x: 150, y: BATTLE_WORLD_H / 2, radius: 118, ammoPool: 900, maxAmmoPool: 900 },
     selectedSquadIds: squads.filter((s) => s.side === 'player').map((s) => s.id),
     hoveredSquadId: null,
     activeOrderTool: 'advance',
     commanderCooldown: 0,
     commanderActiveTimer: 0,
+    plazaCapture: 0,
+    plazaPos: config.isSiege ? { x: 1715, y: BATTLE_WORLD_H / 2, radius: 120 } : undefined,
     stats: {
       playerStartTroops: pStart,
       enemyStartTroops: eStart,
@@ -184,17 +229,13 @@ export function getTerrainAt(terrain: TerrainFeature[], x: number, y: number): {
   return { inForest, onHill, inRiver: inRiver && !onFord };
 }
 
-/**
- * Wind ballistic modifier along a firing direction angle.
- * Positive dot = tailwind (longer range, higher damage); negative = headwind.
- */
 export function computeWindFactor(
   windAngle: number,
   windStrength: number,
   fireAngle: number,
   windPenaltyReduction = 0,
 ): { rangeMult: number; damageMult: number; alignment: number } {
-  const alignment = Math.cos(fireAngle - windAngle); // -1..+1
+  const alignment = Math.cos(fireAngle - windAngle);
   if (alignment >= 0) {
     return {
       rangeMult: 1 + alignment * windStrength * 0.22,
@@ -221,7 +262,24 @@ export function computeEffectiveRange(state: BattleState, squad: BattleSquad, ta
     squad.side === 'player' ? state.modifiers.windPenaltyReduction : 0,
   );
   const hillMult = terr.onHill ? 1.18 : 1;
-  return s.range * wind.rangeMult * hillMult;
+  return s.range * SR * wind.rangeMult * hillMult;
+}
+
+export function setSquadFormation(state: BattleState, squadIds: string[], formation: BattleFormation): BattleState {
+  const next = cloneShallowBattle(state);
+  const labels: Record<BattleFormation, string> = {
+    line: 'Línea Esteparia',
+    wedge: 'Cuña de Carga (+35% choque)',
+    loose: 'Orden Disperso (-35% flechas)',
+    shieldwall: 'Muro Cerrado (+35% def.)',
+  };
+  const targets = next.squads.filter((s) => squadIds.includes(s.id) && s.side === 'player' && s.troops > 0);
+  if (targets.length === 0) return next;
+  targets.forEach((sq) => {
+    sq.formation = formation;
+  });
+  addCallout(next, targets[0].x, targets[0].y - 42, labels[formation], '#f2d99d');
+  return next;
 }
 
 export function getCombatForecast(state: BattleState, attackerIds: string[], enemySquadId: string): CombatForecast | null {
@@ -231,38 +289,40 @@ export function getCombatForecast(state: BattleState, attackerIds: string[], ene
   const lead = attackers[0];
   const leadStats = UNIT_STATS[lead.archetype];
   const targetStats = UNIT_STATS[target.archetype];
-  const angle = Math.atan2(target.y - lead.y, target.x - lead.x);
-  const wind = computeWindFactor(state.windAngle, state.windStrength, angle, state.modifiers.windPenaltyReduction);
+  const attackAngle = Math.atan2(target.y - lead.y, target.x - lead.x);
+  const wind = computeWindFactor(state.windAngle, state.windStrength, attackAngle, state.modifiers.windPenaltyReduction);
   const windPct = Math.round((wind.rangeMult - 1) * 100);
   const aTerr = getTerrainAt(state.config.terrain, lead.x, lead.y);
   const tTerr = getTerrainAt(state.config.terrain, target.x, target.y);
 
   const terrainLabels: string[] = [];
   if (aTerr.onHill) terrainLabels.push('Atacante en colina (+18% alcance / +25% carga)');
-  if (aTerr.inForest) terrainLabels.push('Atacante en bosque (sigilo)');
-  if (tTerr.inForest) terrainLabels.push('Defensor en bosque (-30% daño flecha)');
+  if (aTerr.inForest) terrainLabels.push('Atacante en bosque (emboscada)');
+  if (tTerr.inForest) terrainLabels.push('Defensor en bosque (-30% flechas)');
   if (tTerr.inRiver) terrainLabels.push('Defensor vadeando río (vulnerable)');
+
+  const diffFromTargetFront = angleDiffAbs(attackAngle + Math.PI, target.angle);
+  const isFlanking = diffFromTargetFront > 1.15;
+  if (diffFromTargetFront > 2.15) terrainLabels.push('¡RETAGUARDIA! (2.2× daño / -18 moral)');
+  else if (isFlanking) terrainLabels.push('¡FLANQUEO! (1.55× daño / -8 moral)');
 
   const avgFatigue = Math.round(attackers.reduce((sum, s) => sum + s.fatigue, 0) / attackers.length);
   const attackerTroops = attackers.reduce((sum, s) => sum + s.troops, 0);
-  const angleDiff = Math.abs(Math.atan2(Math.sin(angle - target.angle), Math.cos(angle - target.angle)));
-  const isFlanking = angleDiff < 1.3; // Hitting rear/flank
-
   const mangudaiVuln: CombatForecast['mangudaiVulnerability'] =
     targetStats.discipline <= 45 ? 'Alta' : targetStats.discipline <= 70 ? 'Media' : 'Baja';
 
-  let recommendedOrder = 'Carga o ataque directo';
-  if (targetStats.isElephant) recommendedOrder = 'Fuego silbante / bombas para provocar pánico';
+  let recommendedOrder = 'Carga en Cuña o ataque';
+  if (targetStats.isElephant) recommendedOrder = 'Fuego silbante / bombas para pánico';
   else if (mangudaiVuln === 'Alta' && leadStats.canParthianShot) recommendedOrder = 'Retirada Mangudai hacia emboscada';
   else if (attackers.length >= 2) recommendedOrder = 'Gran Cerco Nerge (doble envolvente)';
-  else if (leadStats.canParthianShot) recommendedOrder = 'Carrusel de flechas a favor del viento';
+  else if (leadStats.canParthianShot) recommendedOrder = 'Carrusel a favor del viento';
 
   return {
     attackerPowerLabel: `${attackerTroops} vs ${target.troops} efectivos`,
     windLabel: windPct >= 4 ? `Viento a favor (+${windPct}%)` : windPct <= -4 ? `Viento en contra (${windPct}%)` : 'Viento lateral',
     windDeltaPct: windPct,
     terrainLabels,
-    fatigueNote: avgFatigue >= 65 ? `¡Fatiga alta (${avgFatigue}%)! Considera rotar al Campamento.` : `Fatiga media: ${avgFatigue}%`,
+    fatigueNote: avgFatigue >= 65 ? `¡Fatiga alta (${avgFatigue}%)! Rota a Remudas.` : `Fatiga media: ${avgFatigue}%`,
     mangudaiVulnerability: mangudaiVuln,
     recommendedOrder,
     isFlanking,
@@ -283,16 +343,15 @@ export function issueSquadOrder(
   if (selected.length === 0) return next;
 
   if (order === 'nerge_encircle' && selected.length >= 2) {
-    // Double-envelopment pincer waypoints around (x, y)
-    const radius = 155;
+    const radius = 250;
     selected.forEach((sq, i) => {
       const sideSign = i % 2 === 0 ? -1 : 1;
       const spread = Math.floor(i / 2) * 0.48;
       const flankAngle = sideSign * (Math.PI * 0.58 + spread);
-      const midX = clamp(x + Math.cos(flankAngle) * radius, 40, next.worldWidth - 40);
-      const midY = clamp(y + Math.sin(flankAngle) * radius, 40, next.worldHeight - 40);
-      const rearX = clamp(x + Math.cos(sideSign * Math.PI * 0.85) * (radius * 0.88), 40, next.worldWidth - 40);
-      const rearY = clamp(y + Math.sin(sideSign * Math.PI * 0.85) * (radius * 0.88), 40, next.worldHeight - 40);
+      const midX = clamp(x + Math.cos(flankAngle) * radius, 60, next.worldWidth - 60);
+      const midY = clamp(y + Math.sin(flankAngle) * radius, 60, next.worldHeight - 60);
+      const rearX = clamp(x + Math.cos(sideSign * Math.PI * 0.85) * (radius * 0.88), 60, next.worldWidth - 60);
+      const rearY = clamp(y + Math.sin(sideSign * Math.PI * 0.85) * (radius * 0.88), 60, next.worldHeight - 60);
       sq.order = 'nerge_encircle';
       sq.waypoints = [{ x: midX, y: midY }, { x: rearX, y: rearY }];
       sq.targetX = midX;
@@ -300,29 +359,29 @@ export function issueSquadOrder(
       sq.targetSquadId = targetSquadId;
       sq.targetWallId = null;
     });
-    addCallout(next, x, y - 24, '¡Maniobra Nerge!', '#63b3ed');
+    addCallout(next, x, y - 34, '¡Maniobra Nerge!', '#63b3ed');
     return next;
   }
 
   selected.forEach((sq, i) => {
-    const offsetY = (i - (selected.length - 1) / 2) * 48;
+    const offsetY = (i - (selected.length - 1) / 2) * 86;
     sq.order = order;
     sq.waypoints = [];
     sq.targetSquadId = targetSquadId;
     sq.targetWallId = targetWallId;
     if (order === 'resupply') {
-      sq.targetX = next.supplyCamp.x + (Math.random() - 0.5) * 24;
-      sq.targetY = next.supplyCamp.y + offsetY * 0.5;
+      sq.targetX = next.supplyCamp.x + (Math.random() - 0.5) * 40;
+      sq.targetY = next.supplyCamp.y + offsetY * 0.45;
     } else {
-      sq.targetX = clamp(x, 36, next.worldWidth - 36);
-      sq.targetY = clamp(y + (order === 'advance' || order === 'hold' ? offsetY : 0), 36, next.worldHeight - 36);
+      sq.targetX = clamp(x, 48, next.worldWidth - 48);
+      sq.targetY = clamp(y + (order === 'advance' || order === 'hold' ? offsetY : 0), 48, next.worldHeight - 48);
     }
   });
 
   if (order === 'mangudai_retreat') {
-    addCallout(next, selected[0].x, selected[0].y - 26, '¡Retirada Fingida Mangudai!', '#f0c96e');
+    addCallout(next, selected[0].x, selected[0].y - 40, '¡Retirada Fingida Mangudai!', '#f0c96e');
   } else if (order === 'resupply') {
-    addCallout(next, next.supplyCamp.x, next.supplyCamp.y - 40, 'Regreso a Remudas', '#9bc97b');
+    addCallout(next, next.supplyCamp.x, next.supplyCamp.y - 60, 'Regreso a Remudas', '#9bc97b');
   }
   return next;
 }
@@ -338,7 +397,7 @@ export function toggleHoldFire(state: BattleState, squadIds: string[]): BattleSt
   addCallout(
     next,
     targets[0].x,
-    targets[0].y - 28,
+    targets[0].y - 42,
     anyFiring ? 'Alto el fuego (ahorrar flechas)' : 'Fuego libre',
     anyFiring ? '#dfb872' : '#9bc97b',
   );
@@ -353,17 +412,17 @@ export function activateCommanderSkill(state: BattleState): { state: BattleState
   next.commanderActiveTimer = 14;
 
   const anchor = next.squads.find((s) => s.side === 'player' && s.troops > 0);
-  if (anchor) addCallout(next, anchor.x, anchor.y - 38, `¡${cmd.skill.name}!`, '#f2d99d');
+  if (anchor) addCallout(next, anchor.x, anchor.y - 54, `¡${cmd.skill.name}!`, '#f2d99d');
 
   for (const sq of next.squads) {
     if (sq.side === 'player' && sq.troops > 0) {
       if (cmd.skill.effect === 'rally_morale') {
         sq.morale = clamp(sq.morale + 32, 0, 100);
         sq.isRouting = false;
-        sq.fatigue = Math.max(0, sq.fatigue - 20);
+        sq.fatigue = Math.max(0, sq.fatigue - 22);
       } else if (cmd.skill.effect === 'nerge_surge' || cmd.skill.effect === 'shock_fury') {
         sq.morale = clamp(sq.morale + 18, 0, 100);
-        sq.fatigue = Math.max(0, sq.fatigue - 16);
+        sq.fatigue = Math.max(0, sq.fatigue - 18);
       } else if (cmd.skill.effect === 'eagle_eye') {
         sq.morale = clamp(sq.morale + 14, 0, 100);
       }
@@ -373,12 +432,12 @@ export function activateCommanderSkill(state: BattleState): { state: BattleState
         sq.baitTimer = 10;
         sq.baitedBySquadId = anchor?.id ?? null;
         next.stats.mangudaiBaits++;
-        addCallout(next, sq.x, sq.y - 26, '¡Cae en el señuelo!', '#e29659');
+        addCallout(next, sq.x, sq.y - 42, '¡Cae en el señuelo!', '#e29659');
       } else if (cmd.skill.effect === 'fire_barrage') {
         sq.morale = clamp(sq.morale - 22, 0, 100);
         if (UNIT_STATS[sq.archetype].isElephant) {
           sq.isPanickedElephant = true;
-          addCallout(next, sq.x, sq.y - 30, '¡Elefantes en pánico!', '#ff9985');
+          addCallout(next, sq.x, sq.y - 46, '¡Elefantes en pánico!', '#ff9985');
         }
       }
     }
@@ -387,7 +446,7 @@ export function activateCommanderSkill(state: BattleState): { state: BattleState
 }
 
 function addCallout(state: BattleState, x: number, y: number, text: string, color: string): void {
-  state.callouts.push({ id: `co_${Math.random().toString(36).slice(2, 8)}`, x, y, text, color, life: 2.2, maxLife: 2.2 });
+  state.callouts.push({ id: `co_${Math.random().toString(36).slice(2, 8)}`, x, y, text, color, life: 2.3, maxLife: 2.3 });
 }
 
 function cloneShallowBattle(state: BattleState): BattleState {
@@ -406,14 +465,11 @@ function cloneShallowBattle(state: BattleState): BattleState {
 function isBlockedByWall(walls: WallSegment[], x: number, y: number): WallSegment | null {
   for (const w of walls) {
     if (w.breached) continue;
-    if (x >= w.x - 16 && x <= w.x + w.w + 16 && y >= w.y - 12 && y <= w.y + w.h + 12) return w;
+    if (x >= w.x - 26 && x <= w.x + w.w + 26 && y >= w.y - 18 && y <= w.y + w.h + 18) return w;
   }
   return null;
 }
 
-/**
- * Core deterministic real-time tactical battle step (called at ~60fps or in Vitest).
- */
 export function stepBattle(state: BattleState, rawDt: number): BattleState {
   if (state.phase !== 'active' || state.paused) return state;
   const dt = Math.min(0.1, rawDt) * state.speed;
@@ -422,32 +478,45 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
   next.stats.elapsedSeconds += dt;
   next.commanderCooldown = Math.max(0, next.commanderCooldown - dt);
   next.commanderActiveTimer = Math.max(0, next.commanderActiveTimer - dt);
-
-  // Subtle natural wind shift over solemn battles
   next.windAngle += Math.sin(next.time * 0.08) * 0.015 * dt;
 
-  // 1. Update concealment, ambush triggers, encirclement (Nerge) & routing
+  // 1. Update Battlefield Line-of-Sight spotting, concealment, ambush, Nerge & routing
   for (const sq of next.squads) {
     if (sq.troops <= 0) continue;
     sq.ambushCooldown = Math.max(0, sq.ambushCooldown - dt);
     const terr = getTerrainAt(next.config.terrain, sq.x, sq.y);
     const speedMag = Math.hypot(sq.vx, sq.vy);
-    sq.isConcealed = terr.inForest && speedMag < 18 && !sq.isRouting;
+    sq.isConcealed = terr.inForest && speedMag < 24 && !sq.isRouting;
+
+    if (sq.side === 'enemy') {
+      const intactWallBlocking = next.walls.some((w) => !w.breached && w.x < sq.x);
+      let spotted = !terr.inForest && !intactWallBlocking;
+      for (const p of next.squads) {
+        if (p.side !== 'player' || p.troops <= 0) continue;
+        const d = dist(p.x, p.y, sq.x, sq.y);
+        if (d < (terr.inForest ? 195 : intactWallBlocking ? 380 : 620)) {
+          spotted = true;
+          break;
+        }
+      }
+      sq.isSpotted = spotted || sq.reloadTimer > UNIT_STATS[sq.archetype].reloadTime - 0.8;
+    } else {
+      sq.isSpotted = true;
+    }
 
     if (sq.morale <= 12 && !sq.isRouting) {
       sq.isRouting = true;
-      addCallout(next, sq.x, sq.y - 24, sq.side === 'enemy' ? '¡Huye en pánico!' : '¡Escuadra rota!', '#e06d66');
+      addCallout(next, sq.x, sq.y - 38, sq.side === 'enemy' ? '¡Huye en pánico!' : '¡Escuadra rota!', '#e06d66');
     } else if (sq.isRouting && sq.morale >= 35) {
       sq.isRouting = false;
     }
 
-    // Check Nerge encirclement (enemy surrounded by player squads in >= 3 quadrants)
+    // Nerge quadrant encirclement check
     if (sq.side === 'enemy') {
       const quadrants = new Set<number>();
       for (const p of next.squads) {
         if (p.side !== 'player' || p.troops <= 0) continue;
-        const d = dist(p.x, p.y, sq.x, sq.y);
-        if (d <= 220) {
+        if (dist(p.x, p.y, sq.x, sq.y) <= 360) {
           const ang = Math.atan2(p.y - sq.y, p.x - sq.x);
           quadrants.add(Math.floor(((ang + Math.PI) / (2 * Math.PI)) * 4) % 4);
         }
@@ -455,7 +524,7 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
       const nowEncircled = quadrants.size >= 3;
       if (nowEncircled && !sq.isEncircled) {
         next.stats.nergeEncirclements++;
-        addCallout(next, sq.x, sq.y - 30, '¡Atrapados en el Nerge!', '#63b3ed');
+        addCallout(next, sq.x, sq.y - 46, '¡Atrapados en el Nerge!', '#63b3ed');
       }
       sq.isEncircled = nowEncircled;
       if (sq.isEncircled) {
@@ -463,11 +532,11 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
       }
     }
 
-    // Check Mangudai Ambush trigger against baited enemies
+    // Mangudai Ambush trigger from forests
     if (sq.side === 'player' && sq.isConcealed && sq.ambushCooldown <= 0) {
       for (const e of next.squads) {
         if (e.side !== 'enemy' || e.troops <= 0) continue;
-        if (e.isBaited && dist(sq.x, sq.y, e.x, e.y) <= 135) {
+        if (e.isBaited && dist(sq.x, sq.y, e.x, e.y) <= 220) {
           const shock = 26 + next.modifiers.ambushShockBonus;
           e.morale = Math.max(0, e.morale - shock);
           e.fatigue = Math.min(100, e.fatigue + 14);
@@ -476,32 +545,32 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
           sq.targetSquadId = e.id;
           sq.ambushCooldown = 14;
           next.stats.ambushesTriggered++;
-          addCallout(next, e.x, e.y - 34, `¡Emboscada Esteparia! (-${shock} moral)`, '#e29659');
+          addCallout(next, e.x, e.y - 52, `¡Emboscada Esteparia! (-${shock} moral)`, '#e29659');
           break;
         }
       }
     }
   }
 
-  // 2. Squad AI, movement, fatigue, resupply & firing
+  // 2. Squad movement, fatigue, resupply & combat
   for (const sq of next.squads) {
     if (sq.troops <= 0) continue;
     const stats = UNIT_STATS[sq.archetype];
     const terr = getTerrainAt(next.config.terrain, sq.x, sq.y);
 
     if (sq.isRouting) {
-      const fleeX = sq.side === 'player' ? -60 : next.worldWidth + 60;
-      moveToward(sq, fleeX, sq.y, stats.speed * 1.15, dt, next.walls);
+      const fleeX = sq.side === 'player' ? -80 : next.worldWidth + 80;
+      moveToward(sq, fleeX, sq.y, stats.speed * SR * 1.15, dt, next.walls);
       continue;
     }
 
-    // Supply Camp remounts & quiver refill for player squads
+    // Supply Camp remounts & quiver refill
     if (sq.side === 'player' && dist(sq.x, sq.y, next.supplyCamp.x, next.supplyCamp.y) <= next.supplyCamp.radius) {
       if (sq.fatigue > 4) {
         sq.fatigue = Math.max(0, sq.fatigue - 16 * dt);
         if (sq.fatigue < 10 && sq.order === 'resupply') {
           next.stats.remountsCompleted++;
-          addCallout(next, sq.x, sq.y - 24, 'Remudas frescas', '#9bc97b');
+          addCallout(next, sq.x, sq.y - 38, 'Remudas frescas', '#9bc97b');
         }
       }
       if (sq.ammo < sq.maxAmmo && next.supplyCamp.ammoPool > 0) {
@@ -514,24 +583,20 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
       }
     }
 
-    // Enemy tactical AI
-    if (sq.side === 'enemy') {
-      updateEnemyAi(next, sq, dt);
-    }
+    if (sq.side === 'enemy') updateEnemyAi(next, sq);
 
-    // Mangudai bait emission (player horse archers retreating)
+    // Mangudai bait emission
     if (sq.side === 'player' && sq.order === 'mangudai_retreat' && stats.canParthianShot) {
       for (const e of next.squads) {
         if (e.side !== 'enemy' || e.troops <= 0 || e.isRouting) continue;
         const eStats = UNIT_STATS[e.archetype];
         if (eStats.isRanged || e.isBaited) continue;
-        const d = dist(sq.x, sq.y, e.x, e.y);
-        if (d < 340 && eStats.discipline <= 78) {
+        if (dist(sq.x, sq.y, e.x, e.y) < 580 && eStats.discipline <= 78) {
           e.isBaited = true;
           e.baitedBySquadId = sq.id;
           e.baitTimer = 9;
           next.stats.mangudaiBaits++;
-          addCallout(next, e.x, e.y - 28, '¡Muerde el anzuelo Mangudai!', '#f0c96e');
+          addCallout(next, e.x, e.y - 42, '¡Muerde el señuelo Mangudai!', '#f0c96e');
         }
       }
     }
@@ -541,20 +606,19 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
       if (sq.baitTimer === 0) sq.isBaited = false;
     }
 
-    // Calculate fatigue-adjusted speed
     const fatigueSpeedMult = 1 - (sq.fatigue / 100) * 0.44;
     const terrainSpeedMult = (terr.inRiver ? 0.52 : terr.onHill ? 0.85 : 1) * (next.config.weather === 'snow' ? 0.88 : 1);
+    const formSpeedMult = sq.formation === 'shieldwall' ? 0.75 : sq.formation === 'wedge' ? 1.08 : 1;
     const commanderSpeedMult = next.commanderActiveTimer > 0 && sq.side === 'player' ? 1.15 : 1;
-    let maxMoveSpeed = stats.speed * fatigueSpeedMult * terrainSpeedMult * commanderSpeedMult;
+    let maxMoveSpeed = stats.speed * SR * fatigueSpeedMult * terrainSpeedMult * formSpeedMult * commanderSpeedMult;
 
-    // Order execution
     let goalX = sq.targetX;
     let goalY = sq.targetY;
     let sprinting = false;
 
     if (sq.order === 'nerge_encircle' && sq.waypoints.length > 0) {
       const wp = sq.waypoints[0];
-      if (dist(sq.x, sq.y, wp.x, wp.y) < 34) {
+      if (dist(sq.x, sq.y, wp.x, wp.y) < 54) {
         sq.waypoints.shift();
         if (sq.waypoints.length === 0) {
           const nearestE = findNearestEnemy(next.squads, sq);
@@ -575,16 +639,15 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
         const effRange = computeEffectiveRange(next, sq, Math.atan2(nearestE.y - sq.y, nearestE.x - sq.x));
         const ang = Math.atan2(sq.y - nearestE.y, sq.x - nearestE.x);
         if (d < effRange * 0.62) {
-          goalX = clamp(sq.x + Math.cos(ang) * 100, 40, next.worldWidth - 40);
-          goalY = clamp(sq.y + Math.sin(ang) * 100, 40, next.worldHeight - 40);
+          goalX = clamp(sq.x + Math.cos(ang) * 170, 60, next.worldWidth - 60);
+          goalY = clamp(sq.y + Math.sin(ang) * 170, 60, next.worldHeight - 60);
           sprinting = d < effRange * 0.35;
         } else if (d > effRange * 0.94) {
           goalX = nearestE.x;
           goalY = nearestE.y;
         } else {
-          // Orbit slowly
-          goalX = clamp(nearestE.x + Math.cos(ang + 0.35) * effRange * 0.78, 40, next.worldWidth - 40);
-          goalY = clamp(nearestE.y + Math.sin(ang + 0.35) * effRange * 0.78, 40, next.worldHeight - 40);
+          goalX = clamp(nearestE.x + Math.cos(ang + 0.35) * effRange * 0.78, 60, next.worldWidth - 60);
+          goalY = clamp(nearestE.y + Math.sin(ang + 0.35) * effRange * 0.78, 60, next.worldHeight - 60);
         }
       }
     } else if (sq.order === 'mangudai_retreat') {
@@ -609,23 +672,37 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
       goalY = sq.y;
     }
 
-    if (dist(sq.x, sq.y, goalX, goalY) > 10 && sq.order !== 'hold') {
+    if (dist(sq.x, sq.y, goalX, goalY) > 16 && sq.order !== 'hold') {
       moveToward(sq, goalX, goalY, maxMoveSpeed, dt, next.walls);
-      const fatRate = (sprinting ? 6.2 : 1.7) * (terr.onHill ? 1.35 : 1) * (terr.inRiver ? 1.5 : 1) * (sq.side === 'player' ? next.modifiers.fatigueRateMultiplier : 1);
+      const fatRate = (sprinting ? 6.0 : 1.65) * (terr.onHill ? 1.35 : 1) * (terr.inRiver ? 1.5 : 1) * (sq.side === 'player' ? next.modifiers.fatigueRateMultiplier : 1);
       sq.fatigue = Math.min(100, sq.fatigue + fatRate * dt);
+      // Cavalry dust plume particles
+      if (stats.isMounted && sprinting && Math.random() < 0.25) {
+        next.particles.push({
+          x: sq.x - Math.cos(sq.angle) * 20 + (Math.random() - 0.5) * 30,
+          y: sq.y - Math.sin(sq.angle) * 20 + (Math.random() - 0.5) * 30,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -8 - Math.random() * 10,
+          life: 0.65,
+          maxLife: 0.65,
+          size: 4 + Math.random() * 5,
+          color: 'rgba(182, 160, 120, 0.45)',
+          kind: 'dust',
+        });
+      }
     } else {
       sq.vx = 0;
       sq.vy = 0;
       sq.fatigue = Math.max(0, sq.fatigue - 2.6 * dt);
     }
 
-    // Combat: Melee engagement
+    // Melee clash
     const nearestEnemy = findNearestEnemy(next.squads, sq);
-    if (nearestEnemy && dist(sq.x, sq.y, nearestEnemy.x, nearestEnemy.y) < 38) {
+    if (nearestEnemy && dist(sq.x, sq.y, nearestEnemy.x, nearestEnemy.y) < 62) {
       resolveMelee(next, sq, nearestEnemy, dt);
     }
 
-    // Combat: Ranged & Siege volley firing (respecting holdFire!)
+    // Ranged & Siege firing
     if (stats.isRanged && !sq.holdFire && sq.ammo >= 1) {
       const reloadPenalty = 1 + (sq.fatigue / 100) * 0.35;
       const siegeSpeed = stats.isSiege && sq.side === 'player' ? next.modifiers.siegeReloadMultiplier : 1;
@@ -633,12 +710,11 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
 
       if (sq.reloadTimer <= 0) {
         if (stats.isSiege) {
-          // Prioritize targeted wall or intact enemy gate/wall
           const wallTarget =
             (sq.targetWallId ? next.walls.find((w) => w.id === sq.targetWallId && !w.breached) : null) ??
             next.walls.find((w) => !w.breached && w.kind === 'gate') ??
             next.walls.find((w) => !w.breached);
-          if (wallTarget && dist(sq.x, sq.y, wallTarget.x + wallTarget.w / 2, wallTarget.y + wallTarget.h / 2) <= stats.range * 1.05) {
+          if (wallTarget && dist(sq.x, sq.y, wallTarget.x + wallTarget.w / 2, wallTarget.y + wallTarget.h / 2) <= stats.range * SR * 1.08) {
             fireProjectile(next, sq, wallTarget.x + wallTarget.w / 2, wallTarget.y + wallTarget.h / 2, wallTarget.id);
             sq.reloadTimer = stats.reloadTime;
             sq.ammo = Math.max(0, sq.ammo - 1);
@@ -646,7 +722,7 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
           }
         }
 
-        const isMoving = Math.hypot(sq.vx, sq.vy) > 10;
+        const isMoving = Math.hypot(sq.vx, sq.vy) > 15;
         const canFireNow = !isMoving || stats.canParthianShot;
         if (canFireNow && nearestEnemy) {
           const ang = Math.atan2(nearestEnemy.y - sq.y, nearestEnemy.x - sq.x);
@@ -664,12 +740,29 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
     }
   }
 
-  // 3. Defensive siege towers fire arrows
+  // 3. Siege Imperial Plaza capture check
+  if (next.config.isSiege && next.plazaPos) {
+    const pp = next.plazaPos;
+    const pIn = next.squads.some((s) => s.side === 'player' && s.troops > 0 && !s.isRouting && dist(s.x, s.y, pp.x, pp.y) <= pp.radius);
+    const eIn = next.squads.some((s) => s.side === 'enemy' && s.troops > 0 && !s.isRouting && dist(s.x, s.y, pp.x, pp.y) <= pp.radius);
+    if (pIn && !eIn) {
+      next.plazaCapture = Math.min(100, next.plazaCapture + 5.2 * dt);
+      if (next.plazaCapture >= 100) {
+        addCallout(next, pp.x, pp.y - 30, '¡PLAZA IMPERIAL TOMADA!', '#ffe69e');
+        next.phase = 'ended';
+        next.result = 'victory';
+      }
+    } else if (eIn && !pIn) {
+      next.plazaCapture = Math.max(0, next.plazaCapture - 3 * dt);
+    }
+  }
+
+  // 4. Defensive towers fire
   for (const w of next.walls) {
     if (w.breached || w.kind !== 'tower') continue;
     w.fireCooldown -= dt;
     if (w.fireCooldown <= 0) {
-      const target = next.squads.find((s) => s.side === 'player' && s.troops > 0 && dist(w.x, w.y, s.x, s.y) < 300);
+      const target = next.squads.find((s) => s.side === 'player' && s.troops > 0 && dist(w.x, w.y, s.x, s.y) < 520);
       if (target) {
         next.projectiles.push({
           id: `tw_${Math.random().toString(36).slice(2, 8)}`,
@@ -683,17 +776,17 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
           targetY: target.y,
           progress: 0,
           duration: 0.9,
-          arcHeight: 38,
-          damage: 34,
-          moraleDamage: 2.2,
-          splashRadius: 24,
+          arcHeight: 62,
+          damage: 32,
+          moraleDamage: 2.1,
+          splashRadius: 42,
         });
         w.fireCooldown = 3.2;
       }
     }
   }
 
-  // 4. Advance projectiles & resolve hits
+  // 5. Projectiles & impacts
   const survivingProj = [];
   for (const p of next.projectiles) {
     p.progress += dt / Math.max(0.25, p.duration);
@@ -707,26 +800,52 @@ export function stepBattle(state: BattleState, rawDt: number): BattleState {
   }
   next.projectiles = survivingProj;
 
-  // 5. Update particles & callouts
+  // 6. Particles & callouts
   next.particles = next.particles
     .map((pt) => ({ ...pt, x: pt.x + pt.vx * dt, y: pt.y + pt.vy * dt, life: pt.life - dt }))
     .filter((pt) => pt.life > 0);
   next.callouts = next.callouts
-    .map((c) => ({ ...c, y: c.y - 14 * dt, life: c.life - dt }))
+    .map((c) => ({ ...c, y: c.y - 20 * dt, life: c.life - dt }))
     .filter((c) => c.life > 0);
 
-  // 6. Victory / defeat check
-  const activePlayer = next.squads.filter((s) => s.side === 'player' && s.troops > 0 && !s.isRouting).length;
-  const activeEnemy = next.squads.filter((s) => s.side === 'enemy' && s.troops > 0 && !s.isRouting).length;
-  if (activeEnemy === 0) {
-    next.phase = 'ended';
-    next.result = 'victory';
-  } else if (activePlayer === 0) {
-    next.phase = 'ended';
-    next.result = 'defeat';
+  // 7. Victory / defeat
+  if (next.phase === 'active') {
+    const activePlayer = next.squads.filter((s) => s.side === 'player' && s.troops > 0 && !s.isRouting).length;
+    const activeEnemy = next.squads.filter((s) => s.side === 'enemy' && s.troops > 0 && !s.isRouting).length;
+    if (activeEnemy === 0) {
+      next.phase = 'ended';
+      next.result = 'victory';
+    } else if (activePlayer === 0) {
+      next.phase = 'ended';
+      next.result = 'defeat';
+    }
   }
 
   return next;
+}
+
+export function autoResolveBattle(config: BattleConfig): { result: 'victory' | 'defeat'; stats: BattleStats } {
+  let st = createBattleState(config);
+  st.phase = 'active';
+  st.speed = 3;
+  // Launch aggressive simulated battle
+  for (const sq of st.squads) {
+    if (sq.side !== 'player') continue;
+    if (UNIT_STATS[sq.archetype].isRanged && !UNIT_STATS[sq.archetype].isSiege) {
+      sq.order = 'skirmish_carousel';
+    } else if (!UNIT_STATS[sq.archetype].isSiege) {
+      sq.order = 'charge';
+    }
+  }
+  for (let i = 0; i < 650 && st.phase === 'active'; i++) {
+    st = stepBattle(st, 0.08);
+  }
+  if (st.phase === 'ended' && st.result) {
+    return { result: st.result, stats: st.stats };
+  }
+  const pTroops = st.squads.filter((s) => s.side === 'player').reduce((sum, s) => sum + s.troops, 0);
+  const eTroops = st.squads.filter((s) => s.side === 'enemy').reduce((sum, s) => sum + s.troops, 0);
+  return { result: pTroops >= eTroops ? 'victory' : 'defeat', stats: st.stats };
 }
 
 function moveToward(sq: BattleSquad, tx: number, ty: number, speed: number, dt: number, walls: WallSegment[]): void {
@@ -739,8 +858,8 @@ function moveToward(sq: BattleSquad, tx: number, ty: number, speed: number, dt: 
   const candX = sq.x + nx * speed * dt;
   const candY = sq.y + ny * speed * dt;
   if (!isBlockedByWall(walls, candX, candY)) {
-    sq.x = clamp(candX, 24, BATTLE_WORLD_W - 24);
-    sq.y = clamp(candY, 24, BATTLE_WORLD_H - 24);
+    sq.x = clamp(candX, 40, BATTLE_WORLD_W - 40);
+    sq.y = clamp(candY, 40, BATTLE_WORLD_H - 40);
     sq.vx = nx * speed;
     sq.vy = ny * speed;
     sq.angle = Math.atan2(ny, nx);
@@ -755,7 +874,7 @@ function findNearestEnemy(squads: BattleSquad[], sq: BattleSquad): BattleSquad |
   let bestD = Infinity;
   for (const other of squads) {
     if (other.side === sq.side || other.troops <= 0) continue;
-    if (other.isConcealed && dist(sq.x, sq.y, other.x, other.y) > 95) continue;
+    if (other.isConcealed && dist(sq.x, sq.y, other.x, other.y) > 165) continue;
     const d = dist(sq.x, sq.y, other.x, other.y);
     if (d < bestD) {
       bestD = d;
@@ -765,7 +884,7 @@ function findNearestEnemy(squads: BattleSquad[], sq: BattleSquad): BattleSquad |
   return best;
 }
 
-function updateEnemyAi(state: BattleState, sq: BattleSquad, _dt: number): void {
+function updateEnemyAi(state: BattleState, sq: BattleSquad): void {
   if (sq.isBaited && sq.baitedBySquadId) {
     const baiter = state.squads.find((p) => p.id === sq.baitedBySquadId && p.troops > 0);
     if (baiter) {
@@ -781,12 +900,12 @@ function updateEnemyAi(state: BattleState, sq: BattleSquad, _dt: number): void {
   const stats = UNIT_STATS[sq.archetype];
   const d = dist(sq.x, sq.y, nearest.x, nearest.y);
   if (stats.isRanged) {
-    sq.order = d <= stats.range * 1.05 ? 'hold' : 'advance';
+    sq.order = d <= stats.range * SR * 1.05 ? 'hold' : 'advance';
     sq.targetX = nearest.x;
     sq.targetY = nearest.y;
-  } else if (state.config.isSiege && d > 280) {
+  } else if (state.config.isSiege && d > 490) {
     sq.order = 'hold';
-  } else if (d < 330 || !state.config.isSiege) {
+  } else if (d < 580 || !state.config.isSiege) {
     sq.order = 'attack';
     sq.targetSquadId = nearest.id;
   }
@@ -798,12 +917,21 @@ function resolveMelee(state: BattleState, a: BattleSquad, b: BattleSquad, dt: nu
   const fatDefB = 1 - (b.fatigue / 100) * 0.25;
   const baitedPenalty = b.isBaited ? 0.65 : 1;
   const nergePenalty = b.isEncircled ? 0.75 : 1;
-  const chargeBoost = a.order === 'charge' && a.fatigue < 80 ? sa.chargeBonus * 0.65 : 0;
-  const dmg = Math.max(8, (a.troops * (sa.meleeAttack + chargeBoost) - b.troops * sb.meleeDefense * 0.35 * fatDefB * baitedPenalty * nergePenalty)) * dt * 0.52;
+  const defFormMult = b.formation === 'shieldwall' ? 1.35 : 1;
+  const chargeBoost = a.order === 'charge' && a.fatigue < 80 ? sa.chargeBonus * 0.65 * (a.formation === 'wedge' ? 1.35 : 1) : 0;
+
+  // Directional flanking / rear multiplier!
+  const hitAngle = Math.atan2(b.y - a.y, b.x - a.x);
+  const diffFront = angleDiffAbs(hitAngle + Math.PI, b.angle);
+  const flankMult = diffFront > 2.15 ? 2.2 : diffFront > 1.15 ? 1.55 : 1.0;
+  const flankMorale = diffFront > 2.15 ? 18 : diffFront > 1.15 ? 8 : 0;
+
+  const baseDmg = Math.max(8, (a.troops * (sa.meleeAttack + chargeBoost) - b.troops * sb.meleeDefense * 0.35 * defFormMult * fatDefB * baitedPenalty * nergePenalty));
+  const dmg = baseDmg * flankMult * dt * 0.52;
 
   b.hp = Math.max(0, b.hp - dmg);
-  b.morale = Math.max(0, b.morale - (dmg / Math.max(1, b.maxHp)) * 45);
-  a.fatigue = Math.min(100, a.fatigue + 5.2 * dt);
+  b.morale = Math.max(0, b.morale - ((dmg / Math.max(1, b.maxHp)) * 45 + flankMorale * dt * 0.45));
+  a.fatigue = Math.min(100, a.fatigue + 5.0 * dt);
 
   const prevTroops = b.troops;
   b.troops = b.hp <= 0 ? 0 : Math.ceil((b.hp / b.maxHp) * b.maxTroops);
@@ -812,6 +940,9 @@ function resolveMelee(state: BattleState, a: BattleSquad, b: BattleSquad, dt: nu
     a.kills += lost;
     if (b.side === 'enemy') state.stats.enemyCasualties += lost;
     else state.stats.playerCasualties += lost;
+    if (flankMult > 1.5 && Math.random() < 0.08) {
+      addCallout(state, b.x, b.y - 44, flankMult > 2 ? '¡Por Retaguardia!' : '¡Flanqueo!', '#ffba75');
+    }
   }
 }
 
@@ -839,7 +970,7 @@ function fireProjectile(
       : 'arrow';
 
   const baseDmg = stats.rangedAttack * Math.max(0.35, sq.troops / sq.maxTroops) * (stats.isSiege ? 1.55 : 2.35);
-  const duration = clamp(dist(sq.x, sq.y, targetX, targetY) / (stats.isSiege ? 165 : 290), 0.45, 2.1);
+  const duration = clamp(dist(sq.x, sq.y, targetX, targetY) / (stats.isSiege ? 280 : 480), 0.45, 2.2);
 
   state.projectiles.push({
     id: `pr_${Math.random().toString(36).slice(2, 8)}`,
@@ -849,14 +980,14 @@ function fireProjectile(
     startY: sq.y,
     x: sq.x,
     y: sq.y,
-    targetX: targetX + (Math.random() - 0.5) * 20,
-    targetY: targetY + (Math.random() - 0.5) * 20,
+    targetX: targetX + (Math.random() - 0.5) * 32,
+    targetY: targetY + (Math.random() - 0.5) * 32,
     progress: 0,
     duration,
-    arcHeight: stats.isSiege ? 115 : 46,
+    arcHeight: stats.isSiege ? 185 : 74,
     damage: baseDmg * wind.damageMult * dmgMult,
     moraleDamage: kind === 'whistling_arrow' ? 6.5 : kind === 'firebomb' ? 14 : 3.2,
-    splashRadius: stats.isSiege ? (isFireBomb ? 68 : 42) : 34,
+    splashRadius: stats.isSiege ? (isFireBomb ? 115 : 72) : 56,
     targetWallId,
   });
 
@@ -870,16 +1001,16 @@ function resolveProjectileImpact(state: BattleState, p: BattleState['projectiles
     const wall = state.walls.find((w) => w.id === p.targetWallId && !w.breached);
     if (wall) {
       wall.hp = Math.max(0, wall.hp - p.damage);
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 10; i++) {
         state.particles.push({
           x: p.targetX,
           y: p.targetY,
-          vx: (Math.random() - 0.5) * 55,
-          vy: (Math.random() - 0.5) * 55,
-          life: 0.7,
-          maxLife: 0.7,
-          size: 4 + Math.random() * 4,
-          color: p.kind === 'firebomb' ? '#e29659' : '#9c8f7d',
+          vx: (Math.random() - 0.5) * 85,
+          vy: (Math.random() - 0.5) * 85,
+          life: 0.9,
+          maxLife: 0.9,
+          size: 5 + Math.random() * 6,
+          color: p.kind === 'firebomb' ? '#ff9b54' : '#9c8f7d',
           kind: p.kind === 'firebomb' ? 'spark' : 'rubble',
         });
       }
@@ -894,15 +1025,16 @@ function resolveProjectileImpact(state: BattleState, p: BattleState['projectiles
 
   for (const sq of state.squads) {
     if (sq.side === p.side || sq.troops <= 0) continue;
-    if (dist(p.targetX, p.targetY, sq.x, sq.y) > p.splashRadius + 16) continue;
+    if (dist(p.targetX, p.targetY, sq.x, sq.y) > p.splashRadius + 28) continue;
     const terr = getTerrainAt(state.config.terrain, sq.x, sq.y);
     const forestCover = terr.inForest ? 0.7 : 1;
-    const finalDmg = p.damage * forestCover;
+    const looseCover = sq.formation === 'loose' ? 0.65 : 1;
+    const finalDmg = p.damage * forestCover * looseCover;
     sq.hp = Math.max(0, sq.hp - finalDmg);
     sq.morale = Math.max(0, sq.morale - p.moraleDamage);
     if (UNIT_STATS[sq.archetype].isElephant && (p.kind === 'whistling_arrow' || p.kind === 'firebomb') && sq.morale < 50) {
       sq.isPanickedElephant = true;
-      addCallout(state, sq.x, sq.y - 26, '¡Elefantes despavoridos!', '#ff9b70');
+      addCallout(state, sq.x, sq.y - 42, '¡Elefantes despavoridos!', '#ff9b70');
     }
     const prev = sq.troops;
     sq.troops = sq.hp <= 0 ? 0 : Math.ceil((sq.hp / sq.maxHp) * sq.maxTroops);

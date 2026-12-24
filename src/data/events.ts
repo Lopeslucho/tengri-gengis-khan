@@ -1,3 +1,4 @@
+import { artUrl } from './art';
 import type { HistoricalEvent } from '../types/game';
 
 export const HISTORICAL_EVENTS: HistoricalEvent[] = [
@@ -233,7 +234,7 @@ export const HISTORICAL_EVENTS: HistoricalEvent[] = [
     sourceRef: 'Crónicas de Rashid al-Din / Yuan Shi',
     chapterMin: 2,
     chapterMax: 2,
-    image: '/assets/art/event_baljuna_oath.jpg',
+    image: artUrl('event_baljuna_oath.jpg'),
     body: 'Tras la traición del Ong Khan de los Keraitas, huyes hacia el este con un puñado de seguidores fieles: mongoles, kitán, musulmanes y cristianos nestorianos. En el lago Baljuna bebéis todos agua turbia y juráis no olvidar nunca la adversidad compartida.',
     choices: [
       {
@@ -334,7 +335,7 @@ export const HISTORICAL_EVENTS: HistoricalEvent[] = [
     sourceRef: 'La Historia Secreta §202',
     chapterMin: 2,
     chapterMax: 3,
-    image: '/assets/art/kurultai_council.jpg',
+    image: artUrl('kurultai_council.jpg'),
     body: 'En las fuentes del río Onon se alza la Gran Enseña Blanca de nueve colas de caballo. Los príncipes y jefes de todos los pueblos de tiendas de fieltro te aclaman como «Gengis Khan», soberano universal.',
     choices: [
       {
@@ -498,7 +499,7 @@ export const HISTORICAL_EVENTS: HistoricalEvent[] = [
     sourceRef: 'Juvayni · Historia del Conquistador del Mundo',
     chapterMin: 4,
     chapterMax: 4,
-    image: '/assets/art/siege_zhongdu_samarkand.jpg',
+    image: artUrl('event_otrar_caravan.jpg'),
     body: 'Enviaste 450 mercaderes cargados de plata, seda y pieles para comerciar en paz con el Imperio Corasmio. El gobernador de Otrar, Inalchuq, los acusó de espías y los ejecutó a todos. Luego, el Sha Muhammad II quemó las barbas de tu embajador.',
     choices: [
       {

@@ -1,3 +1,4 @@
+import { artUrl } from '../data/art';
 import { useState } from 'react';
 import { Swords, X } from 'lucide-react';
 import { FACTION_LIST } from '../data/factions';
@@ -21,7 +22,7 @@ export function HistoricalBattlesMenu({ onSelectBattle, onClose }: HistoricalBat
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Batallas Históricas y Escaramuza">
       <div className="modal-frame modal-wide">
         <div className="modal-hero-banner">
-          <img src="/assets/art/battle_steppe_cavalry.jpg" alt="Caballería mongola en retirada mangudai" />
+          <img src={artUrl('battle_steppe_cavalry.jpg')} alt="Caballería mongola en retirada mangudai" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
           <div className="modal-hero-scrim" />
           <div className="modal-hero-caption">
             <div>

@@ -11,11 +11,15 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "d3-delaunay": "^6.0.6",
+    "d3-geo": "^3.1.2",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/d3-delaunay": "^6.0.4",
+    "@types/d3-geo": "^3.1.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

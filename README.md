@@ -1,13 +1,17 @@
 # TENGRI: La Epopeya de Gengis Khan (1162–1227)
 
-Juego histórico de **Gran Estrategia en Eurasia**, **Simulación Táctica Dura en Tiempo Real con Pausa** y **Crónica Interactiva RPG**, inspirado rigurosamente en *La Historia Secreta de los Mongoles* y crónicas de la época (*Yuan Shi*, Juvayni, Rashid al-Din).
+**[Jugar ahora en vivo (GitHub Pages)](https://lopeslucho.github.io/tengri-gengis-khan/)**
+
+Juego histórico de **Gran Estrategia en Eurasia**, **Simulación Táctica Dura 2.5D en Tiempo Real con Pausa** y **Crónica Interactiva RPG**, inspirado rigurosamente en *La Historia Secreta de los Mongoles* y crónicas de la época (*Yuan Shi*, Juvayni, Rashid al-Din).
 
 ---
 
-## Características Principales
+## Características Principales (Edición v2.0)
 
-### 1. Gran Estrategia en Eurasia (32 Regiones Históricas)
-- **Mapa cartográfico 2.5D en HTML5 Canvas**: Desde el río Onon, Burkhan Khaldun y el lago Baikal hasta Zhongdu (Pekín), Yinchuan, Samarcanda, Bukhara, Urgench, el río Indo, Tabriz y el río Kalka.
+### 1. Gran Estrategia en Eurasia (Cartografía Real Natural Earth + Voronoi)
+- **Mapa cartográfico real (`d3-geo` + `d3-delaunay` + Natural Earth 50m)**: Proyección cónica equidistante desde el mar Negro y el Cáucaso hasta Manchuria y el mar Amarillo, con costas reales, lagos (Caspio, Aral, Baikal), 182 ríos, desiertos (Gobi, Taklamakan, Kyzylkum), cordilleras, rosa de los vientos y **provincias Voronoi** coloreadas dinámicamente según control imperial.
+- **Asentamientos 2.5D ilustrados**: *Gers* de fieltro blanco con humo en las estepas, fortalezas de piedra en pasos de montaña, ciudadelas amuralladas con pagodas imperiales o cúpulas turquesas, Gran Muralla almenada, caravanas animadas por la Ruta de la Seda y estandartes *Tug* ondeando al viento.
+- **IA Estratégica Activa**: Los imperios en guerra refuerzan guarniciones y lanzan incursiones fronterizas contra provincias mal defendidas.
 - **Ciclo anual de 4 estaciones**: Primavera, Verano, Otoño (*bonificación de marcha militar con la red Yam*) e Invierno (*ríos helados y desgaste Zud sobre pasturas*).
 - **Niebla de Guerra de 3 niveles**: `Inexplorado` (pergamino cartográfico), `Avistado` y `Visible` (fronteras, ejércitos, alcance de la red *Yam* y espías *Ortogh*).
 - **Inteligencia Ortogh y Guerra Psicológica** sobre regiones enemigas:
@@ -22,7 +26,11 @@ Juego histórico de **Gran Estrategia en Eurasia**, **Simulación Táctica Dura 
   - **Gran Coalición Defensiva** cuando tu imperio supera 11 regiones con alto Terror.
 - **Doctrina de las Tres Tiendas** tras cada conquista: **Tienda Blanca** (clemencia e integración), **Tienda Roja** (saqueo regulado y artesanos/ingenieros) o **Tienda Negra** (terror ejemplar).
 
-### 2. Batallas Tácticas de Simulación Dura (Tiempo Real con Pausa)
+### 2. Batallas Tácticas de Simulación Dura 2.5D (Tiempo Real con Pausa)
+- **Campo táctico ampliado (`2000×1250`) y cámara interactiva**: Zoom con rueda del ratón o botones `+` / `-` / `⟲`, paneo arrastrando el mapa y salto rápido haciendo clic en el minimapa.
+- **Unidades 2.5D articuladas**: Caballos animados con patas y crines, jinetes con armadura laminar, lanzas en ristre, arqueros girando el torso en tiro parto, elefantes de guerra con colmillos, trabuquetes (*Huihui Pao*) con brazo oscilante y estandartes sincronizados con el viento.
+- **4 Formaciones tácticas y flanqueo direccional**: `Línea`, `Cuña` (+35% impacto de carga), `Disperso` (-35% bajas por flechas) y `Muro` (+35% defensa cuerpo a cuerpo), con multiplicadores reales de flanqueo (`1.55×`) y retaguardia (`2.2×`).
+- **Línea de visión táctica**: Bosques y murallas ocultan emboscadas enemigas hasta que tus tropas se aproximan o las flanquean.
 - **Ritmo solemne y realista**: La fatiga, el viento, la elevación y el conteo exacto de flechas deciden el combate.
 - **Balística de viento real**: Al seleccionar o señalar arqueros, una **elipse azul desplazada por el viento** muestra exactamente cómo aumenta o cae el alcance efectivo según la dirección de las ráfagas.
 - **Control de Aljabas y Remudas**: Botón y atajo `H` (**Alto el Fuego**) para ahorrar flechas contra el viento. El **Campamento de Remudas** en retaguardia permite cambiar caballos cansados y recargar aljabas.
@@ -31,7 +39,8 @@ Juego histórico de **Gran Estrategia en Eurasia**, **Simulación Táctica Dura 
   - **Retirada Fingida (*Mangudai*)**: Ceba a la caballería enemiga de baja disciplina fuera de formación hacia emboscadas ocultas en bosques.
   - **Gran Cerco (*Nerge*)**: Ordena a 2 o más escuadrones rodear en pinza; al ocupar ≥ 3 cuadrantes del rival se quiebra su moral y defensa.
   - **Carrusel de Flechas**: Hostigamiento automático manteniendo distancia óptima.
-  - **Asedios y Brechas**: Trabuquetes (*Huihui Pao*) y bombas de pólvora (*Zhentianlei*) derriban murallas, torres y puertas abriendo brechas transitables.
+  - **Asedios 2.5D con captura de `Plaza Imperial`**: Murallas almenadas, fosos de agua, puentes, tejados imperiales, trabuquetes (*Huihui Pao*) y bombas de pólvora (*Zhentianlei*) que abren brechas transitables para tomar la ciudadela.
+- **Autoresolver Rápido**: Opción determinista disponible tanto en campaña como en el briefing para resolver batallas menores al instante.
 - **Claridad táctica**: Tooltip de **Pronóstico de Combate** al pasar el cursor sobre cualquier unidad enemiga (viento, terreno, fatiga, vulnerabilidad al *Mangudai* y sugerencia de orden).
 
 ### 3. Progresión RPG de Temüjin, Kurultai y Gran Yassa
@@ -56,6 +65,8 @@ Juego histórico de **Gran Estrategia en Eurasia**, **Simulación Táctica Dura 
 - `1`–`9`: Seleccionar escuadrón individual.
 - `A`: Seleccionar todos los escuadrones activos.
 - `H`: Alternar *Alto el Fuego* (conservar flechas).
+- `Rueda del mouse / Botones + - ⟲`: Acercar, alejar y restablecer zoom de cámara.
+- `Arrastrar / Clic en minimapa`: Desplazar la cámara por el campo de batalla.
 - `Clic izquierdo`: Seleccionar escuadrón o ejecutar la herramienta táctica elegida.
 - `Clic derecho`: Orden rápida de movimiento o ataque.
 
@@ -71,9 +82,9 @@ npm run build    # Comprobación estricta TypeScript + build de producción
 ```
 
 ## Estructura del Proyecto
-- `public/assets/art/`: 12 pinturas históricas al óleo generadas a medida.
-- `src/data/`: Unidades, facciones, 32 regiones euroasiáticas, personajes, capítulos, *Biligs* de Temüjin, *Yassa*, 32+ eventos, 8 batallas históricas, códice y logros.
-- `src/engine/`: Motores puros de simulación (`campaignEngine.ts`, `battleEngine.ts`), renderizadores Canvas 2.5D (`mapRenderer.ts`, `battleRenderer.ts`), audio procedural (`audioEngine.ts`) y persistencia (`saveSystem.ts`).
+- `public/assets/art/`: 20 pinturas históricas al óleo generadas a medida (6 escenas panorámicas + los 14 retratos del Kurultai).
+- `src/data/`: Unidades, facciones, 32 regiones euroasiáticas, cartografía Natural Earth (`eurasiaGeo.json`), personajes, capítulos, *Biligs* de Temüjin, *Yassa*, 32+ eventos, 8 batallas históricas, códice y logros.
+- `src/engine/`: Motores puros de simulación (`campaignEngine.ts`, `battleEngine.ts`), proyección euroasiática (`eurasiaProjection.ts`), renderizadores Canvas 2.5D (`mapRenderer.ts`, `battleRenderer.ts`), audio procedural (`audioEngine.ts`) y persistencia (`saveSystem.ts`).
 - `src/components/`: Vistas principales y modales del imperio.
 - `src/styles/`: Sistema visual en Vanilla CSS (nogal estepario, pergamino, bronce martillado y laca bermellón).
 - `src/__tests__/`: Tests unitarios y de simulación determinista.

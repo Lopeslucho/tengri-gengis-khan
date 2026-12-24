@@ -1,3 +1,4 @@
+import { artUrl } from '../data/art';
 import { useState } from 'react';
 import { Crown, ShieldAlert, X } from 'lucide-react';
 import { REGIONS } from '../data/regions';
@@ -35,7 +36,7 @@ export function KurultaiModal({
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="El Gran Kurultai">
       <div className="modal-frame modal-wide">
         <div className="modal-hero-banner">
-          <img src="/assets/art/kurultai_council.jpg" alt="Consejo del Gran Kurultai dentro del ger real" />
+          <img src={artUrl('kurultai_council.jpg')} alt="Consejo del Gran Kurultai dentro del ger real" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
           <div className="modal-hero-scrim" />
           <div className="modal-hero-caption">
             <div>

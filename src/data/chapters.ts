@@ -1,3 +1,4 @@
+import { artUrl } from './art';
 import type { ChapterConfig } from '../types/game';
 
 export const CHAPTERS: ChapterConfig[] = [
@@ -10,7 +11,7 @@ export const CHAPTERS: ChapterConfig[] = [
     quote: 'Si los cinco dedos de una mano son rotos, el puño ya no puede golpear; pero si permanecéis unidos, nadie os vencerá.',
     quoteSource: 'Parábola de Hoelun · La Historia Secreta §19',
     briefing: 'Tras el asesinato de tu padre Yesügei por los tártaros y el abandono de los Tayichi’ud, sobrevives con tu madre Hoelun, tu esposa Börte y tus primeros compañeros (nökör). Asegura la montaña sagrada de Burkhan Khaldun, expulsa a los clanes hostiles y establece tu base junto al Onon.',
-    heroImage: '/assets/art/hero_temujin_banner.jpg',
+    heroImage: artUrl('hero_temujin_banner.jpg'),
     allowedTheaters: ['mongolia'],
     startingRegions: ['onon'],
     objectives: [
@@ -31,7 +32,7 @@ export const CHAPTERS: ChapterConfig[] = [
     quote: 'Cuando las dos estepas tengan un solo señor, el cielo azul decidirá qué hermano lleva el fardo.',
     quoteSource: 'Jamukha ante el Kerulen · La Historia Secreta §118',
     briefing: 'La antigua hermandad con Jamukha se ha roto. Los tártaros, keraitas y naimanos disputan la supremacía entre el Onon y el Altái. Recluta a Subotai y Jebe, aplica la meritocracia y convoca el Gran Kurultai de 1206.',
-    heroImage: '/assets/art/kurultai_council.jpg',
+    heroImage: artUrl('kurultai_council.jpg'),
     allowedTheaters: ['mongolia'],
     startingRegions: ['onon', 'burkhan', 'kerulen', 'baikal'],
     objectives: [
@@ -53,7 +54,7 @@ export const CHAPTERS: ChapterConfig[] = [
     quote: 'Los cielos están cansados del orgullo de los Jin; sus murallas caerán si sabemos capturar a quienes las construyeron.',
     quoteSource: 'Juramento antes de Yehuling · 1211',
     briefing: 'Proclamado Gengis Khan, el Imperio necesita hierro, seda e ingenieros. Domina los oasis de Xia Occidental, rompe la defensa Jin en el Paso de Yehuling y sitia Zhongdu.',
-    heroImage: '/assets/art/siege_zhongdu_samarkand.jpg',
+    heroImage: artUrl('siege_zhongdu_samarkand.jpg'),
     allowedTheaters: ['mongolia', 'china_xia', 'tarim'],
     startingRegions: ['onon', 'burkhan', 'kerulen', 'baikal', 'buir_nor', 'orkhon', 'khangai', 'altai', 'dzungaria'],
     objectives: [
@@ -74,7 +75,7 @@ export const CHAPTERS: ChapterConfig[] = [
     quote: 'Si no hubierais cometido este crimen contra mis enviados, habría reinado la paz entre nosotros. Ahora el Cielo juzgará.',
     quoteSource: 'Carta al Sha Muhammad II · 1218',
     briefing: 'La masacre de la caravana mercantil de Otrar desata una guerra total. Atraviesa Qara Khitai y el desierto de Kyzylkum para quebrar las fortalezas de Otrar, Samarcanda, Bukhara y Urgench.',
-    heroImage: '/assets/art/siege_zhongdu_samarkand.jpg',
+    heroImage: artUrl('siege_zhongdu_samarkand.jpg'),
     allowedTheaters: ['mongolia', 'china_xia', 'tarim', 'khwarazm', 'west'],
     startingRegions: [
       'onon', 'burkhan', 'kerulen', 'baikal', 'buir_nor', 'orkhon', 'khangai', 'altai', 'dzungaria',
@@ -97,7 +98,7 @@ export const CHAPTERS: ChapterConfig[] = [
     quote: 'Que dos perros de caza corran hasta el fin del mundo y regresen con noticias de los mares occidentales.',
     quoteSource: 'Crónica de la persecución del Sha · 1221',
     briefing: 'Mientras Temüjin empuja la frontera hasta el río Indo, sus generales Subotai y Jebe rodean el mar Caspio, cruzan el Cáucaso y atraen a la coalición Kipchak-Rus hacia la emboscada del río Kalka.',
-    heroImage: '/assets/art/battle_steppe_cavalry.jpg',
+    heroImage: artUrl('battle_steppe_cavalry.jpg'),
     allowedTheaters: ['mongolia', 'china_xia', 'tarim', 'khwarazm', 'west'],
     startingRegions: [
       'onon', 'burkhan', 'kerulen', 'baikal', 'buir_nor', 'orkhon', 'khangai', 'altai', 'dzungaria',
@@ -121,7 +122,7 @@ export const CHAPTERS: ChapterConfig[] = [
     quote: 'El imperio está unido; que mis hijos no olviden la lección de las flechas atadas.',
     quoteSource: 'Últimas voluntades de Temüjin · 1227',
     briefing: 'Con el peso de los años y la sucesión entre Jochi, Chagatai, Ögedei y Tolui aún caliente, regresa a Oriente para castigar la rebelión de Xia Occidental en Yinchuan y sellar un legado imperecedero.',
-    heroImage: '/assets/art/hero_temujin_banner.jpg',
+    heroImage: artUrl('hero_temujin_banner.jpg'),
     allowedTheaters: ['mongolia', 'china_xia', 'tarim', 'khwarazm', 'west'],
     startingRegions: [
       'onon', 'burkhan', 'kerulen', 'baikal', 'buir_nor', 'orkhon', 'khangai', 'altai', 'dzungaria',

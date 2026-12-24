@@ -1,3 +1,4 @@
+import { artUrl } from '../data/art';
 import { Crown, RotateCcw, Sparkles } from 'lucide-react';
 import { generateEpilogueReport } from '../engine/campaignEngine';
 import type { CampaignState } from '../types/game';
@@ -15,7 +16,7 @@ export function EpilogueModal({ state, onOneMoreTurn, onReturnMenu }: EpilogueMo
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Epílogo Dinástico de 1227">
       <div className="modal-frame modal-wide">
         <div className="modal-hero-banner" style={{ height: 185 }}>
-          <img src="/assets/art/hero_temujin_banner.jpg" alt="Legado eterno de Gengis Khan" />
+          <img src={artUrl('hero_temujin_banner.jpg')} alt="Legado eterno de Gengis Khan" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
           <div className="modal-hero-scrim" />
           <div className="modal-hero-caption">
             <div>

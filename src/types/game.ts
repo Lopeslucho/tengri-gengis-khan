@@ -77,8 +77,10 @@ export interface Region {
   name: string;
   historicalTitle: string;
   theater: TheaterId;
-  x: number; // 0..1000 normalized cartographic coordinate
-  y: number; // 0..600 normalized cartographic coordinate
+  x: number; // 0..1600 projected cartographic coordinate
+  y: number; // 0..960 projected cartographic coordinate
+  lon?: number;
+  lat?: number;
   neighbors: string[];
   biome: Biome;
   horseCapacity: number;
@@ -432,6 +434,8 @@ export interface WallSegment {
   fireCooldown: number;
 }
 
+export type BattleFormation = 'line' | 'wedge' | 'loose' | 'shieldwall';
+
 export interface BattleSquad {
   id: string;
   name: string;
@@ -453,6 +457,8 @@ export interface BattleSquad {
   maxAmmo: number;
   reloadTimer: number;
   holdFire: boolean;
+  formation: BattleFormation;
+  isSpotted: boolean;
   order: BattleOrder;
   targetX: number;
   targetY: number;
@@ -619,6 +625,8 @@ export interface BattleState {
   activeOrderTool: BattleOrder;
   commanderCooldown: number;
   commanderActiveTimer: number;
+  plazaCapture: number; // 0..100 siege imperial plaza capture progress
+  plazaPos?: { x: number; y: number; radius: number };
   stats: BattleStats;
 }
 
