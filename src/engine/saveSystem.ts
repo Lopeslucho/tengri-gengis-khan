@@ -61,23 +61,107 @@ export function saveCampaignToSlot(slotId: string, state: CampaignState, customL
   return writeAllSaves(saves) ? meta : null;
 }
 
+function clampInt(v: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(n)));
+}
+
+function sanitizeCampaignState(st: CampaignState): CampaignState {
+  const safeRes = {
+    horses: clampInt(st.resources?.horses, 0, 999999, 0),
+    silver: clampInt(st.resources?.silver, 0, 999999, 0),
+    supplies: clampInt(st.resources?.supplies, 0, 999999, 0),
+    suu: clampInt(st.resources?.suu, 0, 999999, 0),
+    engineers: clampInt(st.resources?.engineers, 0, 999999, 0),
+  };
+
+  const unitKeys = [
+    'horse_archer',
+    'heavy_lancer',
+    'veteran_mangudai',
+    'auxiliary_infantry',
+    'siege_trebuchet',
+    'crossbow_infantry',
+    'heavy_knight',
+    'war_elephant',
+  ] as const;
+
+  const safeArmies = (Array.isArray(st.armies) ? st.armies : []).map((a) => {
+    const rawUnits = (a.units && typeof a.units === 'object' ? a.units : {}) as Record<string, unknown>;
+    const cleanUnits = {
+      horse_archer: 0,
+      heavy_lancer: 0,
+      veteran_mangudai: 0,
+      auxiliary_infantry: 0,
+      siege_trebuchet: 0,
+      crossbow_infantry: 0,
+      heavy_knight: 0,
+      war_elephant: 0,
+    };
+    let remaining = 9;
+    for (const k of unitKeys) {
+      const cnt = clampInt(rawUnits[k], 0, 9, 0);
+      const take = Math.min(remaining, cnt);
+      cleanUnits[k] = take;
+      remaining -= take;
+    }
+    return {
+      ...a,
+      units: cleanUnits,
+      morale: clampInt(a.morale, 0, 100, 75),
+      veterancy: clampInt(a.veterancy, 0, 100, 20),
+      movesLeft: clampInt(a.movesLeft, 0, Math.max(1, clampInt(a.maxMoves, 1, 4, 2)), 1),
+      maxMoves: clampInt(a.maxMoves, 1, 4, 2),
+    };
+  });
+
+  const safeRegions: CampaignState['regions'] = {};
+  for (const [id, rs] of Object.entries(st.regions ?? {})) {
+    if (!REGION_MAP[id] || !rs || typeof rs !== 'object') continue;
+    safeRegions[id] = {
+      ...rs,
+      unrest: clampInt(rs.unrest, 0, 100, 10),
+      devastation: clampInt(rs.devastation, 0, 100, 0),
+      garrisonStrength: clampInt(rs.garrisonStrength, 0, 2000, 180),
+      spyTurns: clampInt(rs.spyTurns, 0, 10, 0),
+      buildings: Array.isArray(rs.buildings) ? Array.from(new Set(rs.buildings)) : [],
+    };
+  }
+
+  return {
+    ...st,
+    turn: clampInt(st.turn, 1, 9999, 1),
+    year: clampInt(st.year, 1162, 2000, 1179),
+    resources: safeRes,
+    terror: clampInt(st.terror, 0, 100, 32),
+    dynasticFriction: clampInt(st.dynasticFriction, 0, 100, 0),
+    pendingBattle: null,
+    regions: safeRegions,
+    armies: safeArmies,
+    khan: st.khan
+      ? {
+          xp: clampInt(st.khan.xp, 0, 999999, 0),
+          level: clampInt(st.khan.level, 1, 99, 1),
+          skillPoints: clampInt(st.khan.skillPoints, 0, 99, 0),
+          unlockedVirtues: Array.isArray(st.khan.unlockedVirtues) ? Array.from(new Set(st.khan.unlockedVirtues)) : [],
+          marks: Array.isArray(st.khan.marks) ? st.khan.marks : ['Nacido con el Coágulo de Sangre'],
+        }
+      : { xp: 0, level: 1, skillPoints: 1, unlockedVirtues: [], marks: ['Nacido con el Coágulo de Sangre'] },
+    ulus: st.ulus ?? { mongolia: 'temujin', china_xia: null, tarim: null, khwarazm: null, west: null },
+    coalitionActive: Boolean(st.coalitionActive),
+    coalitionMembers: Array.isArray(st.coalitionMembers) ? st.coalitionMembers : [],
+    onboardingStep: st.onboardingStep ?? 99,
+    battleOnboardingSeen: Boolean(st.battleOnboardingSeen),
+    continuedAfterVictory: Boolean(st.continuedAfterVictory),
+  };
+}
+
 export function loadCampaignFromSlot(slotId: string): CampaignState | null {
   const saves = readAllSaves();
   const entry = saves[slotId];
   if (!entry || !entry.state || !entry.state.regions) return null;
-  // Backward compatibility safety for older save shapes
-  const st = entry.state;
-  return {
-    ...st,
-    khan: st.khan ?? { xp: 0, level: 1, skillPoints: 1, unlockedVirtues: [], marks: ['Nacido con el Coágulo de Sangre'] },
-    ulus: st.ulus ?? { mongolia: 'temujin', china_xia: null, tarim: null, khwarazm: null, west: null },
-    dynasticFriction: st.dynasticFriction ?? 0,
-    coalitionActive: st.coalitionActive ?? false,
-    coalitionMembers: st.coalitionMembers ?? [],
-    onboardingStep: st.onboardingStep ?? 99,
-    battleOnboardingSeen: st.battleOnboardingSeen ?? false,
-    continuedAfterVictory: st.continuedAfterVictory ?? false,
-  };
+  return sanitizeCampaignState(entry.state);
 }
 
 export function deleteSaveSlot(slotId: string): void {
@@ -130,7 +214,8 @@ export function parseImportedSaveJson(rawText: string): CampaignState | null {
     if (!candidate.regions || typeof candidate.year !== 'number' || !Array.isArray(candidate.armies)) return null;
     const validRegionKeys = Object.keys(candidate.regions).filter((k) => Boolean(REGION_MAP[k]));
     if (validRegionKeys.length < 5) return null;
-    return candidate;
+    if (!candidate.diplomacy || !candidate.characters || !candidate.resources) return null;
+    return sanitizeCampaignState(candidate);
   } catch {
     return null;
   }

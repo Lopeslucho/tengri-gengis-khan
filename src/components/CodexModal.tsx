@@ -16,6 +16,7 @@ export function CodexModal({ onClose }: CodexModalProps) {
     return matchCat && matchQ;
   });
   const [selectedId, setSelectedId] = useState<string>(CODEX_ENTRIES[0].id);
+  const [mobileReading, setMobileReading] = useState(false);
   const current = filtered.find((e) => e.id === selectedId) ?? filtered[0] ?? null;
 
   return (
@@ -40,6 +41,7 @@ export function CodexModal({ onClose }: CodexModalProps) {
               onClick={() => {
                 setCat(c.id);
                 setQuery('');
+                setMobileReading(false);
               }}
             >
               {c.label}
@@ -54,16 +56,22 @@ export function CodexModal({ onClose }: CodexModalProps) {
             type="search"
             placeholder="Buscar personajes, tácticas, leyes, ciudades…"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setMobileReading(false);
+            }}
           />
-          <div className="codex-layout">
+          <div className={`codex-layout ${mobileReading ? 'reading-mode' : ''}`}>
             <div className="codex-list">
               {filtered.map((item) => (
                 <button
                   key={item.id}
                   id={`btn-codex-${item.id}`}
                   className={`codex-entry-btn ${current?.id === item.id ? 'active' : ''}`}
-                  onClick={() => setSelectedId(item.id)}
+                  onClick={() => {
+                    setSelectedId(item.id);
+                    setMobileReading(true);
+                  }}
                 >
                   <strong>{item.title}</strong>
                   <div style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>{item.subtitle}</div>
@@ -74,7 +82,14 @@ export function CodexModal({ onClose }: CodexModalProps) {
 
             {current && (
               <article className="codex-article">
-                {current.period && <span className="tag tag-gold">{current.period}</span>}
+                <button
+                  id="btn-codex-back-list"
+                  className="btn btn-sm btn-ghost codex-back-btn"
+                  onClick={() => setMobileReading(false)}
+                >
+                  ← Volver al índice ({filtered.length})
+                </button>
+                {current.period && <span className="tag tag-gold" style={{ alignSelf: 'flex-start' }}>{current.period}</span>}
                 <h3>{current.title}</h3>
                 <div style={{ fontSize: 12.5, color: 'var(--gold-bright)' }}>{current.subtitle}</div>
                 <div className="codex-article-body">{current.body}</div>

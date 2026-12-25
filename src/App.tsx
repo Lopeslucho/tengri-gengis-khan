@@ -282,10 +282,34 @@ export default function App() {
           showOnboarding={!campaign?.battleOnboardingSeen}
           onDismissOnboarding={() => setCampaign((c) => (c ? { ...c, battleOnboardingSeen: true } : c))}
           onBattleComplete={handleBattleComplete}
-          onRetreatToMenu={() => {
-            const returnToCampaign = Boolean(activeBattle.campaignContext && campaign);
-            setActiveBattle(null);
-            setScreen(returnToCampaign ? 'campaign' : 'menu');
+          onExitBattle={(phase, stats) => {
+            if (activeBattle.campaignContext && campaign) {
+              if (phase === 'briefing') {
+                const attackerId = activeBattle.campaignContext.attackerArmyId;
+                const cancelled: CampaignState = {
+                  ...campaign,
+                  pendingBattle: null,
+                  armies: campaign.armies.map((a) =>
+                    a.id === attackerId ? { ...a, movesLeft: Math.min(a.maxMoves, a.movesLeft + 1) } : a,
+                  ),
+                };
+                handleUpdateCampaign(cancelled, false);
+                pushToast('Asalto cancelado antes del combate.');
+              } else if (phase === 'active') {
+                const forcedStats: BattleStats = {
+                  ...stats,
+                  playerCasualties: Math.max(stats.playerCasualties, Math.round(stats.playerStartTroops * 0.15)),
+                };
+                const retreated = resolveCampaignBattleResult(campaign, 'defeat', forcedStats);
+                handleUpdateCampaign({ ...retreated, battleOnboardingSeen: true }, true);
+                pushToast('Retirada táctica ordenada (-8 Suu).');
+              }
+              setActiveBattle(null);
+              setScreen('campaign');
+            } else {
+              setActiveBattle(null);
+              setScreen(campaign ? 'campaign' : 'menu');
+            }
           }}
         />
       )}

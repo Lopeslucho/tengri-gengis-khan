@@ -34,9 +34,9 @@ export function SecretHistoryModal({ state, onClose }: SecretHistoryModalProps) 
               Anales vivos de Temüjin · {entries.length} registros · Marcas: {state.khan.marks.length}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button id="btn-export-chronicle" className="btn btn-sm btn-primary" onClick={handleExport}>
-              <Download size={14} /> Exportar Pergamino (.md)
+              <Download size={14} /> Exportar (.md)
             </button>
             <button id="btn-close-chronicle" className="btn btn-sm btn-ghost" onClick={onClose}>
               <X size={16} /> Cerrar

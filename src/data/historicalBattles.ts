@@ -338,7 +338,9 @@ export function buildCustomSkirmish(opts: {
   const playerForces: BattleConfig['playerForces'] = [
     { archetype: 'veteran_mangudai', name: 'Guardia Keshig', x: 260, y: 320, veterancy: 60 },
     { archetype: 'horse_archer', name: 'Arqueros del Onon', x: 290, y: 210, veterancy: 50 },
-    { archetype: 'heavy_lancer', name: 'Lanceros Borjigin', x: 200, y: 430, veterancy: 50 },
+    opts.isSiege && n === 3
+      ? { archetype: 'siege_trebuchet', name: 'Trabuquetes Huihui', x: 215, y: 325, veterancy: 55 }
+      : { archetype: 'heavy_lancer', name: 'Lanceros Borjigin', x: 200, y: 430, veterancy: 50 },
   ];
   if (n >= 5) {
     playerForces.push({ archetype: 'horse_archer', name: 'Hostigadores Norte', x: 280, y: 120, veterancy: 45 });

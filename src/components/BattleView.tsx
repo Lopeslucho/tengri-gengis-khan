@@ -33,6 +33,7 @@ import {
 } from '../engine/battleEngine';
 import {
   defaultBattleCamera,
+  getMinimapRect,
   hitTestBattleSquad,
   hitTestWall,
   renderBattleScene,
@@ -46,7 +47,7 @@ interface BattleViewProps {
   showOnboarding: boolean;
   onDismissOnboarding: () => void;
   onBattleComplete: (result: 'victory' | 'defeat', stats: BattleStats) => void;
-  onRetreatToMenu: () => void;
+  onExitBattle: (phase: BattleState['phase'], stats: BattleStats) => void;
 }
 
 const ORDER_TOOLS: Array<{ id: BattleOrder; label: string; cls?: string }> = [
@@ -74,25 +75,44 @@ const WEATHER_LABELS: Record<string, string> = {
   snow: 'Nieve',
 };
 
+function isMobileBattle(): boolean {
+  return typeof window !== 'undefined' && (window.innerWidth <= 920 || window.innerHeight <= 520);
+}
+
 export function BattleView({
   config,
   showOnboarding,
   onDismissOnboarding,
   onBattleComplete,
-  onRetreatToMenu,
+  onExitBattle,
 }: BattleViewProps) {
   const [state, setState] = useState<BattleState>(() => createBattleState(config));
-  const [cam, setCam] = useState<BattleCamera>(() => defaultBattleCamera());
+  const [cam, setCam] = useState<BattleCamera>(() => {
+    if (isMobileBattle()) {
+      return { x: config.isSiege ? 920 : 880, y: BATTLE_WORLD_H / 2, zoom: 1.45 };
+    }
+    return defaultBattleCamera();
+  });
   const [showGuide, setShowGuide] = useState(false);
+  const [consoleTab, setConsoleTab] = useState<'orders' | 'form'>('orders');
+  const [autoMode, setAutoMode] = useState<boolean>(() => isMobileBattle());
+  const [inspectedEnemyId, setInspectedEnemyId] = useState<string | null>(null);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef<BattleState>(state);
   const camRef = useRef<BattleCamera>(cam);
+  const autoModeRef = useRef<boolean>(autoMode);
   stateRef.current = state;
   camRef.current = cam;
+  autoModeRef.current = autoMode;
 
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const dragRef = useRef<{ active: boolean; sx: number; sy: number; cx: number; cy: number; moved: boolean }>({
     active: false, sx: 0, sy: 0, cx: 0, cy: 0, moved: false,
+  });
+  const pinchRef = useRef<{ active: boolean; startDist: number; startZoom: number }>({
+    active: false, startDist: 1, startZoom: 1,
   });
 
   const commander = INITIAL_CHARACTERS.find((c) => c.id === config.playerCommanderId) ?? INITIAL_CHARACTERS[0];
@@ -177,51 +197,106 @@ export function BattleView({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button === 2) return;
-    dragRef.current = { active: true, sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y, moved: false };
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
+
+    if (pointersRef.current.size === 2) {
+      const pts = Array.from(pointersRef.current.values());
+      const d = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      pinchRef.current = { active: true, startDist: d, startZoom: camRef.current.zoom };
+      dragRef.current.moved = true;
+      return;
+    }
+
+    pinchRef.current.active = false;
+    dragRef.current = { active: true, sx: e.clientX, sy: e.clientY, cx: camRef.current.x, cy: camRef.current.y, moved: false };
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
     const rect = canvas.getBoundingClientRect();
+
+    if (pointersRef.current.size === 2 && pinchRef.current.active) {
+      const pts = Array.from(pointersRef.current.values());
+      const d = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      const nextZoom = Math.max(0.75, Math.min(3.0, pinchRef.current.startZoom * (d / pinchRef.current.startDist)));
+      setCam((c) => ({ ...c, zoom: nextZoom }));
+      return;
+    }
+
     if (dragRef.current.active) {
       const dx = e.clientX - dragRef.current.sx;
       const dy = e.clientY - dragRef.current.sy;
       if (Math.hypot(dx, dy) > 7) dragRef.current.moved = true;
-      const baseScale = Math.min(rect.width / BATTLE_WORLD_W, rect.height / BATTLE_WORLD_H) * cam.zoom;
+      const scale = Math.min(rect.width / BATTLE_WORLD_W, rect.height / BATTLE_WORLD_H) * camRef.current.zoom;
       setCam((c) => ({
         ...c,
-        x: Math.max(200, Math.min(BATTLE_WORLD_W - 200, dragRef.current.cx - dx / baseScale)),
-        y: Math.max(150, Math.min(BATTLE_WORLD_H - 150, dragRef.current.cy - dy / baseScale)),
+        x: Math.max(160, Math.min(BATTLE_WORLD_W - 160, dragRef.current.cx - dx / scale)),
+        y: Math.max(120, Math.min(BATTLE_WORLD_H - 120, dragRef.current.cy - dy / scale)),
       }));
       return;
     }
-    const { wx, wy } = screenToBattleWorld(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height, cam);
-    const hit = hitTestBattleSquad(stateRef.current, wx, wy);
+
+    const scale = Math.min(rect.width / BATTLE_WORLD_W, rect.height / BATTLE_WORLD_H) * camRef.current.zoom;
+    const hitRadius = Math.max(54, 28 / Math.max(0.15, scale));
+    const { wx, wy } = screenToBattleWorld(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height, camRef.current);
+    const hit = hitTestBattleSquad(stateRef.current, wx, wy, hitRadius);
     if (hit?.id !== stateRef.current.hoveredSquadId) {
       setState((s) => ({ ...s, hoveredSquadId: hit?.id ?? null }));
     }
   };
 
-  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const wasMoved = dragRef.current.moved;
+  const handlePointerUpOrCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const wasPinch = pinchRef.current.active || pointersRef.current.size >= 2;
+    pointersRef.current.delete(e.pointerId);
+
+    if (pointersRef.current.size === 1) {
+      const rem = Array.from(pointersRef.current.values())[0];
+      pinchRef.current.active = false;
+      dragRef.current = { active: true, sx: rem.x, sy: rem.y, cx: camRef.current.x, cy: camRef.current.y, moved: true };
+      return;
+    }
+
+    const wasMoved = dragRef.current.moved || wasPinch;
     dragRef.current.active = false;
-    if (wasMoved || e.button === 2) return;
+    pinchRef.current.active = false;
+    if (wasMoved || e.button === 2 || e.type === 'pointercancel') return;
     applyCanvasClick(e.clientX, e.clientY, false);
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
-    setCam((c) => ({ ...c, zoom: Math.max(0.75, Math.min(2.4, c.zoom + (e.deltaY < 0 ? 0.16 : -0.16))) }));
+    setCam((c) => ({ ...c, zoom: Math.max(0.75, Math.min(3.0, c.zoom + (e.deltaY < 0 ? 0.16 : -0.16))) }));
   };
 
   const applyCanvasClick = (clientX: number, clientY: number, isRightClick: boolean) => {
     const canvas = canvasRef.current;
     if (!canvas || stateRef.current.phase !== 'active') return;
     const rect = canvas.getBoundingClientRect();
-    const { wx, wy } = screenToBattleWorld(clientX - rect.left, clientY - rect.top, rect.width, rect.height, cam);
-    const hitSq = hitTestBattleSquad(stateRef.current, wx, wy);
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+
+    // 1. Check minimap tap/click first -> jump camera without issuing orders
+    const mm = getMinimapRect(rect.width, rect.height);
+    if (!isRightClick && sx >= mm.x && sx <= mm.x + mm.w && sy >= mm.y && sy <= mm.y + mm.h) {
+      const targetX = ((sx - mm.x) / mm.w) * BATTLE_WORLD_W;
+      const targetY = ((sy - mm.y) / mm.h) * BATTLE_WORLD_H;
+      setCam((c) => ({
+        ...c,
+        x: Math.max(160, Math.min(BATTLE_WORLD_W - 160, targetX)),
+        y: Math.max(120, Math.min(BATTLE_WORLD_H - 120, targetY)),
+      }));
+      return;
+    }
+
+    const scale = Math.min(rect.width / BATTLE_WORLD_W, rect.height / BATTLE_WORLD_H) * camRef.current.zoom;
+    const hitRadius = Math.max(58, 30 / Math.max(0.15, scale));
+    const { wx, wy } = screenToBattleWorld(sx, sy, rect.width, rect.height, camRef.current);
+    const hitSq = hitTestBattleSquad(stateRef.current, wx, wy, hitRadius);
     const hitWallId = hitTestWall(stateRef.current, wx, wy);
 
     if (!isRightClick && hitSq && hitSq.side === 'player') {
@@ -229,8 +304,14 @@ export function BattleView({
       return;
     }
 
-    const order: BattleOrder = isRightClick
-      ? hitSq?.side === 'enemy'
+    if (hitSq && hitSq.side === 'enemy') {
+      setInspectedEnemyId(hitSq.id);
+    } else if (!isRightClick && !hitWallId) {
+      setInspectedEnemyId(null);
+    }
+
+    const order: BattleOrder = isRightClick || autoModeRef.current
+      ? hitSq?.side === 'enemy' || hitWallId
         ? 'attack'
         : 'advance'
       : stateRef.current.activeOrderTool;
@@ -260,12 +341,36 @@ export function BattleView({
   const totalRem = Math.max(1, playerRemaining + enemyRemaining);
   const windDeg = Math.round((state.windAngle * 180) / Math.PI);
 
-  const hoveredEnemy = state.hoveredSquadId
-    ? state.squads.find((s) => s.id === state.hoveredSquadId && s.side === 'enemy' && s.isSpotted)
+  const forecastTargetId = inspectedEnemyId ?? state.hoveredSquadId;
+  const inspectedEnemy = forecastTargetId
+    ? state.squads.find((s) => s.id === forecastTargetId && s.side === 'enemy' && s.isSpotted && s.troops > 0)
     : null;
-  const forecast = hoveredEnemy ? getCombatForecast(state, state.selectedSquadIds, hoveredEnemy.id) : null;
+  const forecast = inspectedEnemy ? getCombatForecast(state, state.selectedSquadIds, inspectedEnemy.id) : null;
 
   const selectedFirst = playerSquads.find((s) => state.selectedSquadIds.includes(s.id));
+
+  const renderSpeedControls = () => (
+    <>
+      <button
+        id="btn-battle-pause"
+        className={`speed-btn ${state.paused ? 'active' : ''}`}
+        onClick={() => setState((s) => ({ ...s, paused: !s.paused }))}
+        title="Pausa táctica"
+      >
+        {state.paused ? <Play size={13} /> : <Pause size={13} />}
+      </button>
+      {([0.5, 1, 2, 3] as const).map((sp) => (
+        <button
+          key={sp}
+          id={`btn-speed-${sp}`}
+          className={`speed-btn ${!state.paused && state.speed === sp ? 'active' : ''}`}
+          onClick={() => setState((s) => ({ ...s, paused: false, speed: sp }))}
+        >
+          {sp}x
+        </button>
+      ))}
+    </>
+  );
 
   return (
     <div className="battle-screen">
@@ -292,13 +397,17 @@ export function BattleView({
         <div className="battle-env-badges">
           <span className="tag tag-sky" title="El viento desplaza el alcance de las flechas">
             <Wind size={12} style={{ transform: `rotate(${windDeg}deg)` }} />
-            Viento {Math.round(state.windStrength * 100)}%
+            {Math.round(state.windStrength * 100)}%
           </span>
           <button id="btn-battle-guide" className="btn btn-xs btn-ghost" onClick={() => setShowGuide((g) => !g)}>
             <HelpCircle size={13} /> Tácticas
           </button>
-          <button id="btn-battle-exit" className="btn btn-xs btn-ghost" onClick={onRetreatToMenu}>
-            <Flag size={13} /> Salir
+          <button
+            id="btn-battle-exit"
+            className="btn btn-xs btn-ghost"
+            onClick={() => onExitBattle(state.phase, state.stats)}
+          >
+            <Flag size={13} /> {state.phase === 'active' && config.campaignContext ? 'Retirar' : 'Salir'}
           </button>
         </div>
       </header>
@@ -310,7 +419,8 @@ export function BattleView({
           className="battle-canvas"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
+          onPointerUp={handlePointerUpOrCancel}
+          onPointerCancel={handlePointerUpOrCancel}
           onWheel={handleWheel}
           onContextMenu={(e) => {
             e.preventDefault();
@@ -318,9 +428,16 @@ export function BattleView({
           }}
         />
 
+        {/* Mobile Floating Pause/Speed Pill */}
+        {state.phase === 'active' && (
+          <div className="battle-time-pill-mobile" role="group" aria-label="Velocidad de batalla">
+            {renderSpeedControls()}
+          </div>
+        )}
+
         {/* Battle Camera Controls */}
         <div className="map-zoom-controls">
-          <button id="btn-bat-zoom-in" className="btn btn-icon btn-xs" onClick={() => setCam((c) => ({ ...c, zoom: Math.min(2.4, c.zoom + 0.25) }))} title="Acercar">
+          <button id="btn-bat-zoom-in" className="btn btn-icon btn-xs" onClick={() => setCam((c) => ({ ...c, zoom: Math.min(3.0, c.zoom + 0.25) }))} title="Acercar">
             <Plus size={14} />
           </button>
           <button id="btn-bat-zoom-out" className="btn btn-icon btn-xs" onClick={() => setCam((c) => ({ ...c, zoom: Math.max(0.75, c.zoom - 0.25) }))} title="Alejar">
@@ -332,43 +449,74 @@ export function BattleView({
         </div>
 
         {state.paused && state.phase === 'active' && (
-          <div className="battle-paused-watermark">PAUSA TÁCTICA · ESPACIO</div>
+          <div className="battle-paused-watermark">PAUSA TÁCTICA</div>
         )}
 
-        {forecast && hoveredEnemy && state.phase === 'active' && (
-          <div
-            style={{
-              position: 'absolute', top: 12, left: 12, zIndex: 18, width: 290, padding: '10px 12px',
-              borderRadius: 6, background: 'rgba(20, 15, 11, 0.94)', border: '1px solid var(--gold-bright)',
-              boxShadow: 'var(--shadow-panel)', fontSize: 11.5, pointerEvents: 'none',
-            }}
-          >
-            <strong style={{ color: 'var(--gold-pale)' }}>{hoveredEnemy.name}</strong>
-            <div style={{ color: 'var(--ink-muted)', marginTop: 2 }}>{forecast.attackerPowerLabel}</div>
-            <div style={{ color: forecast.windDeltaPct >= 0 ? '#9bc97b' : '#e06d66', marginTop: 4 }}>{forecast.windLabel}</div>
-            <div style={{ color: 'var(--ink-bone)', marginTop: 2 }}>{forecast.fatigueNote}</div>
-            <div style={{ color: 'var(--gold-bright)', marginTop: 2 }}>
-              Vuln. señuelo Mangudai: <strong>{forecast.mangudaiVulnerability}</strong>
+        {forecast && inspectedEnemy && state.phase === 'active' && (
+          <div className="battle-forecast-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+              <strong style={{ color: 'var(--gold-pale)', fontSize: 12 }}>{inspectedEnemy.name}</strong>
+              {inspectedEnemyId && (
+                <button className="btn btn-xs btn-ghost" style={{ padding: '2px 5px' }} onClick={() => setInspectedEnemyId(null)}>
+                  <X size={11} />
+                </button>
+              )}
+            </div>
+            <div style={{ color: 'var(--ink-muted)' }}>{forecast.attackerPowerLabel}</div>
+            <div style={{ color: forecast.windDeltaPct >= 0 ? '#9bc97b' : '#e06d66' }}>{forecast.windLabel}</div>
+            <div style={{ color: 'var(--ink-bone)' }}>{forecast.fatigueNote}</div>
+            <div style={{ color: 'var(--gold-bright)' }}>
+              Vuln. Mangudai: <strong>{forecast.mangudaiVulnerability}</strong>
             </div>
             {forecast.terrainLabels.map((tl) => (
-              <div key={tl} style={{ color: '#9bc7ec', marginTop: 2 }}>• {tl}</div>
+              <div key={tl} style={{ color: '#9bc7ec' }}>• {tl}</div>
             ))}
-            <div style={{ marginTop: 5, paddingTop: 5, borderTop: '1px solid var(--border-hair)', color: '#fff3d4' }}>
+            <div style={{ marginTop: 3, paddingTop: 4, borderTop: '1px solid var(--border-hair)', color: '#fff3d4' }}>
               Sugerencia: {forecast.recommendedOrder}
             </div>
+            {inspectedEnemyId && (
+              <div style={{ display: 'flex', gap: 5, marginTop: 5, flexWrap: 'wrap' }}>
+                <button
+                  className="btn btn-xs btn-sky"
+                  onClick={() => {
+                    audioEngine.playUiClick();
+                    setState((s) => issueSquadOrder(s, s.selectedSquadIds, 'attack', inspectedEnemy.x, inspectedEnemy.y, inspectedEnemy.id, null));
+                  }}
+                >
+                  Atacar
+                </button>
+                <button
+                  className="btn btn-xs btn-crimson"
+                  onClick={() => {
+                    audioEngine.playWarHorn();
+                    setState((s) => issueSquadOrder(s, s.selectedSquadIds, 'charge', inspectedEnemy.x, inspectedEnemy.y, inspectedEnemy.id, null));
+                  }}
+                >
+                  Carga
+                </button>
+                <button
+                  className="btn btn-xs btn-primary"
+                  onClick={() => {
+                    audioEngine.playWhistlingArrow();
+                    setState((s) => issueSquadOrder(s, s.selectedSquadIds, 'mangudai_retreat', 240, inspectedEnemy.y, null, null));
+                  }}
+                >
+                  Mangudai
+                </button>
+              </div>
+            )}
           </div>
         )}
 
         {showOnboarding && state.phase === 'active' && !forecast && (
-          <div className="battle-guide-pop" style={{ left: 12, right: 'auto' }}>
+          <div className="battle-guide-pop" style={{ left: 10, right: 'auto', top: 48 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ color: 'var(--gold-bright)' }}>Simulación Dura 2.5D · Claves</strong>
-              <button id="btn-close-battle-onboard" className="btn btn-xs btn-ghost" onClick={onDismissOnboarding}><X size={11} /></button>
+              <strong style={{ color: 'var(--gold-bright)' }}>Guía Táctica 2.5D</strong>
+              <button id="btn-close-battle-onboard" className="btn btn-xs btn-ghost" onClick={onDismissOnboarding}><X size={12} /></button>
             </div>
-            <div>• Arrastra o usa la rueda para <strong>hacer zoom y mover la cámara</strong>.</div>
-            <div>• Usa <strong>Cuña / Disperso / Muro</strong> para cambiar la formación táctica.</div>
-            <div>• <strong>Flanquear o atacar por la espalda</strong> multiplica daño y rompe la moral.</div>
-            <div>• En asedios, abre brecha y captura la <strong>Plaza Imperial</strong> interior.</div>
+            <div>• Pellizca o usa `+ / -` para zoom; toca el minimapa para mover cámara.</div>
+            <div>• Con <strong>Auto</strong> activo: toca el suelo para marchar o un enemigo para atacarlo y ver su pronóstico.</div>
+            <div>• Toca dos veces una escuadra abajo para centrar la cámara en ella.</div>
           </div>
         )}
 
@@ -378,15 +526,15 @@ export function BattleView({
               <strong style={{ color: 'var(--gold-pale)' }}>Manual Táctico</strong>
               <button className="btn btn-xs btn-ghost" onClick={() => setShowGuide(false)}><X size={12} /></button>
             </div>
-            <div><strong>Espacio:</strong> Pausa · <strong>1–9:</strong> Escuadras · <strong>Doble clic:</strong> Enfocar cámara · <strong>H:</strong> Alto el fuego.</div>
-            <div><strong>Flanqueo:</strong> 1.55× daño (-8 moral) por costado · 2.2× daño (-18 moral) por retaguardia.</div>
-            <div><strong>Formaciones:</strong> Cuña (+35% carga), Disperso (-35% flechas), Muro (+35% defensa cuerpo a cuerpo).</div>
-            <div><strong>Asedio:</strong> Los enemigos tras la muralla no se ven hasta acercarte o disparar. Toma la Plaza Imperial para vencer.</div>
+            <div><strong>Espacio:</strong> Pausa · <strong>1–9:</strong> Escuadras · <strong>H:</strong> Alto el fuego.</div>
+            <div><strong>Flanqueo:</strong> 1.55× daño (-8 moral) costado · 2.2× daño (-18 moral) retaguardia.</div>
+            <div><strong>Formaciones:</strong> Cuña (+35% carga), Disperso (-35% flechas), Muro (+35% def.).</div>
+            <div><strong>Asedio:</strong> Derriba puertas con trabuquetes o infantería y toma la Plaza Imperial.</div>
           </div>
         )}
 
         <div className="battle-hint-bar">
-          Arrastrar: cámara · Rueda: zoom · Clic izq.: ordenar · Clic der.: ataque/marcha · Espacio: Pausa · H: Alto fuego
+          Arrastrar: cámara · Rueda/pellizco: zoom · Clic minimapa: saltar · Espacio: Pausa · H: Alto fuego
         </div>
 
         {/* Pre-Battle Briefing Overlay */}
@@ -415,7 +563,13 @@ export function BattleView({
                   </div>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                  <button id="btn-briefing-back" className="btn btn-ghost" onClick={onRetreatToMenu}>Volver</button>
+                  <button
+                    id="btn-briefing-back"
+                    className="btn btn-ghost"
+                    onClick={() => onExitBattle('briefing', state.stats)}
+                  >
+                    Volver
+                  </button>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button id="btn-autoresolve-battle" className="btn btn-sky" onClick={handleAutoResolve}>
                       <Zap size={15} /> Autoresolver Rápido
@@ -477,13 +631,41 @@ export function BattleView({
       {/* Tactical Console Bottom */}
       <footer className="battle-console">
         <div className="console-orders-row">
-          <div className="order-palette">
+          <div className="console-tab-switch">
+            <button
+              id="btn-console-tab-orders"
+              className={`speed-btn ${consoleTab === 'orders' ? 'active' : ''}`}
+              onClick={() => setConsoleTab('orders')}
+            >
+              Órdenes
+            </button>
+            <button
+              id="btn-console-tab-form"
+              className={`speed-btn ${consoleTab === 'form' ? 'active' : ''}`}
+              onClick={() => setConsoleTab('form')}
+            >
+              Formac.
+            </button>
+          </div>
+
+          <div className={`order-palette ${consoleTab === 'form' ? 'tab-form' : 'tab-orders'}`}>
+            <button
+              id="btn-order-auto"
+              className={`order-btn order-action-item ${autoMode ? 'active' : ''}`}
+              onClick={() => setAutoMode((a) => !a)}
+              title="Tocar suelo = mover · Tocar enemigo/muralla = atacar"
+            >
+              Auto
+            </button>
             {ORDER_TOOLS.map((tool) => (
               <button
                 key={tool.id}
                 id={`btn-order-${tool.id}`}
-                className={`order-btn ${tool.cls ?? ''} ${state.activeOrderTool === tool.id ? 'active' : ''}`}
-                onClick={() => setState((s) => ({ ...s, activeOrderTool: tool.id }))}
+                className={`order-btn order-action-item ${tool.cls ?? ''} ${!autoMode && state.activeOrderTool === tool.id ? 'active' : ''}`}
+                onClick={() => {
+                  setAutoMode(false);
+                  setState((s) => ({ ...s, activeOrderTool: tool.id }));
+                }}
               >
                 {tool.id === 'attack' && <Crosshair size={12} />}
                 {tool.id === 'hold' && <Shield size={12} />}
@@ -492,62 +674,49 @@ export function BattleView({
               </button>
             ))}
 
-            <span style={{ width: 1, height: 22, background: 'var(--border-hair)', margin: '0 2px' }} />
+            <span className="order-sep" style={{ width: 1, height: 22, background: 'var(--border-hair)', margin: '0 2px' }} />
 
-            {FORMATIONS.map((fm) => (
+            <div className="console-formation-group">
+              {FORMATIONS.map((fm) => (
+                <button
+                  key={fm.id}
+                  id={`btn-form-${fm.id}`}
+                  className={`order-btn ${selectedFirst?.formation === fm.id ? 'active' : ''}`}
+                  onClick={() => setState((s) => setSquadFormation(s, s.selectedSquadIds, fm.id))}
+                  title={`Cambiar formación a ${fm.label}`}
+                >
+                  {fm.label}
+                </button>
+              ))}
+
               <button
-                key={fm.id}
-                id={`btn-form-${fm.id}`}
-                className={`order-btn ${selectedFirst?.formation === fm.id ? 'active' : ''}`}
-                onClick={() => setState((s) => setSquadFormation(s, s.selectedSquadIds, fm.id))}
-                title={`Cambiar formación a ${fm.label}`}
+                id="btn-order-holdfire"
+                className="order-btn"
+                onClick={() => setState((s) => toggleHoldFire(s, s.selectedSquadIds))}
+                title="Conservar flechas (Tecla H)"
               >
-                {fm.label}
+                Alto Fuego (H)
               </button>
-            ))}
 
-            <button
-              id="btn-order-holdfire"
-              className="order-btn"
-              onClick={() => setState((s) => toggleHoldFire(s, s.selectedSquadIds))}
-              title="Conservar flechas (Tecla H)"
-            >
-              Alto Fuego (H)
-            </button>
-
-            <button
-              id="btn-commander-skill"
-              className="btn btn-xs btn-primary"
-              title={`${commander.skill.name}: ${commander.skill.description}`}
-              disabled={state.commanderCooldown > 0 || state.phase !== 'active'}
-              onClick={() => {
-                audioEngine.playWarHorn();
-                setState((s) => activateCommanderSkill(s).state);
-              }}
-            >
-              <Sparkles size={13} />
-              {state.commanderCooldown > 0 ? `${Math.ceil(state.commanderCooldown)}s` : commander.skill.name}
-            </button>
+              <button
+                id="btn-commander-skill"
+                className="btn btn-xs btn-primary"
+                style={{ minHeight: 34, whiteSpace: 'nowrap', flexShrink: 0 }}
+                title={`${commander.skill.name}: ${commander.skill.description}`}
+                disabled={state.commanderCooldown > 0 || state.phase !== 'active'}
+                onClick={() => {
+                  audioEngine.playWarHorn();
+                  setState((s) => activateCommanderSkill(s).state);
+                }}
+              >
+                <Sparkles size={13} />
+                {state.commanderCooldown > 0 ? `${Math.ceil(state.commanderCooldown)}s` : commander.skill.name}
+              </button>
+            </div>
           </div>
 
           <div className="time-controls">
-            <button
-              id="btn-battle-pause"
-              className={`speed-btn ${state.paused ? 'active' : ''}`}
-              onClick={() => setState((s) => ({ ...s, paused: !s.paused }))}
-            >
-              {state.paused ? <Play size={13} /> : <Pause size={13} />}
-            </button>
-            {([0.5, 1, 2, 3] as const).map((sp) => (
-              <button
-                key={sp}
-                id={`btn-speed-${sp}`}
-                className={`speed-btn ${!state.paused && state.speed === sp ? 'active' : ''}`}
-                onClick={() => setState((s) => ({ ...s, paused: false, speed: sp }))}
-              >
-                {sp}x
-              </button>
-            ))}
+            {renderSpeedControls()}
           </div>
         </div>
 
@@ -555,7 +724,7 @@ export function BattleView({
           <button
             id="btn-select-all-squads"
             className="squad-card"
-            style={{ minWidth: 70, alignItems: 'center', justifyContent: 'center' }}
+            style={{ minWidth: 64, alignItems: 'center', justifyContent: 'center' }}
             onClick={() =>
               setState((s) => ({
                 ...s,
@@ -577,9 +746,15 @@ export function BattleView({
                 id={`btn-squad-${idx + 1}`}
                 disabled={destroyed}
                 className={`squad-card ${selected ? 'selected' : ''} ${sq.isRouting ? 'routing' : ''} ${destroyed ? 'destroyed' : ''}`}
-                onClick={() => setState((s) => ({ ...s, selectedSquadIds: [sq.id] }))}
-                onDoubleClick={() => setCam((c) => ({ ...c, x: sq.x, y: sq.y, zoom: Math.max(1.3, c.zoom) }))}
-                title="Clic: seleccionar · Doble clic: enfocar cámara"
+                onClick={() => {
+                  if (selected && state.selectedSquadIds.length === 1) {
+                    setCam((c) => ({ ...c, x: sq.x, y: sq.y, zoom: Math.max(1.35, c.zoom) }));
+                  } else {
+                    setState((s) => ({ ...s, selectedSquadIds: [sq.id] }));
+                  }
+                }}
+                onDoubleClick={() => setCam((c) => ({ ...c, x: sq.x, y: sq.y, zoom: Math.max(1.35, c.zoom) }))}
+                title="1 toque: seleccionar · 2.º toque: enfocar cámara"
               >
                 <div className="squad-card-top">
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{st.shortName}</span>

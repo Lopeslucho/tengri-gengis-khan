@@ -108,6 +108,7 @@ export interface RegionState {
   spyTurns?: number;
   sabotaged?: boolean;
   everScouted?: boolean;
+  lastBribeTurn?: number;
 }
 
 export interface ArmyUnitComposition {
@@ -543,6 +544,8 @@ export interface BattleModifiers {
   fireBombsUnlocked: boolean;
   sabotagedWalls?: boolean;
   defenderMoralePenalty?: number;
+  attackMultiplier?: number;
+  siegeRangeMultiplier?: number;
 }
 
 export interface CombatForecast {
@@ -625,6 +628,7 @@ export interface BattleState {
   activeOrderTool: BattleOrder;
   commanderCooldown: number;
   commanderActiveTimer: number;
+  activeSkillEffect?: CharacterSkill['effect'] | null;
   plazaCapture: number; // 0..100 siege imperial plaza capture progress
   plazaPos?: { x: number; y: number; radius: number };
   stats: BattleStats;

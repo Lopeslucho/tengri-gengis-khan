@@ -60,15 +60,19 @@ Juego histórico de **Gran Estrategia en Eurasia**, **Simulación Táctica Dura 
 
 ---
 
-## Controles y Atajos en Batalla
-- `Espacio`: Pausa táctica / Reanudar.
-- `1`–`9`: Seleccionar escuadrón individual.
-- `A`: Seleccionar todos los escuadrones activos.
-- `H`: Alternar *Alto el Fuego* (conservar flechas).
-- `Rueda del mouse / Botones + - ⟲`: Acercar, alejar y restablecer zoom de cámara.
-- `Arrastrar / Clic en minimapa`: Desplazar la cámara por el campo de batalla.
-- `Clic izquierdo`: Seleccionar escuadrón o ejecutar la herramienta táctica elegida.
-- `Clic derecho`: Orden rápida de movimiento o ataque.
+## Controles y Atajos (PC y Celular)
+- **Celular / Táctil (Edición v2.1)**:
+  - **Pellizco con 2 dedos**: Zoom fluido en el mapa de Eurasia y en batallas 2.5D.
+  - **Campaña móvil**: Pestañas inferiores únicas (`Mapa` / `Región` / `Ejército` / `Metas`), botones de **Marcha / Asalto Rápido** directos a regiones vecinas, toque en recursos para ver desglose y modales a pantalla completa (`100dvh`).
+  - **Batalla móvil**: Consola compacta en 2 tiras (`Órdenes` / `Formac.`), píldora flotante de pausa/velocidad, modo **Auto** (tocar suelo = mover, tocar enemigo = atacar y abrir tarjeta táctil de Pronóstico), toque en minimapa para saltar cámara y 2.º toque en tarjeta de escuadra para enfocarla.
+- **PC / Teclado**:
+  - `Espacio`: Pausa táctica / Reanudar.
+  - `1`–`9`: Seleccionar escuadrón individual.
+  - `A`: Seleccionar todos los escuadrones activos.
+  - `H`: Alternar *Alto el Fuego* (conservar flechas).
+  - `Rueda del mouse / Botones + - ⟲`: Acercar, alejar y restablecer zoom de cámara.
+  - `Arrastrar / Clic en minimapa`: Desplazar la cámara por el campo de batalla.
+  - `Clic izquierdo / derecho`: Seleccionar escuadrón, ordenar o marchar/atacar.
 
 ---
 
@@ -77,14 +81,14 @@ Juego histórico de **Gran Estrategia en Eurasia**, **Simulación Táctica Dura 
 ```bash
 npm install
 npm run dev      # Servidor de desarrollo en http://localhost:5173
-npm test         # Suite de pruebas de simulación (Vitest)
+npm test         # Suite de 39 pruebas (simulación, balance, casos límite y anti-exploits)
 npm run build    # Comprobación estricta TypeScript + build de producción
 ```
 
 ## Estructura del Proyecto
 - `public/assets/art/`: 20 pinturas históricas al óleo generadas a medida (6 escenas panorámicas + los 14 retratos del Kurultai).
 - `src/data/`: Unidades, facciones, 32 regiones euroasiáticas, cartografía Natural Earth (`eurasiaGeo.json`), personajes, capítulos, *Biligs* de Temüjin, *Yassa*, 32+ eventos, 8 batallas históricas, códice y logros.
-- `src/engine/`: Motores puros de simulación (`campaignEngine.ts`, `battleEngine.ts`), proyección euroasiática (`eurasiaProjection.ts`), renderizadores Canvas 2.5D (`mapRenderer.ts`, `battleRenderer.ts`), audio procedural (`audioEngine.ts`) y persistencia (`saveSystem.ts`).
-- `src/components/`: Vistas principales y modales del imperio.
-- `src/styles/`: Sistema visual en Vanilla CSS (nogal estepario, pergamino, bronce martillado y laca bermellón).
-- `src/__tests__/`: Tests unitarios y de simulación determinista.
+- `src/engine/`: Motores puros de simulación (`campaignEngine.ts`, `battleEngine.ts`), proyección euroasiática (`eurasiaProjection.ts`), renderizadores Canvas 2.5D (`mapRenderer.ts`, `battleRenderer.ts`), audio procedural (`audioEngine.ts`) y persistencia sanitizada (`saveSystem.ts`).
+- `src/components/`: Vistas principales adaptativas y modales del imperio.
+- `src/styles/`: Sistema visual mobile-first en Vanilla CSS (nogal estepario, pergamino, bronce martillado y laca bermellón).
+- `src/__tests__/`: Tests unitarios, regresiones anti-exploits, simulaciones de 45 estaciones y matriz de balance de batallas (`campaignEngine.test.ts`, `battleEngine.test.ts`, `simulationsAndExploits.test.ts`).

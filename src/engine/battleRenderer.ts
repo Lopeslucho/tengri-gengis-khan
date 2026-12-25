@@ -27,13 +27,31 @@ export function screenToBattleWorld(
   };
 }
 
-export function hitTestBattleSquad(state: BattleState, wx: number, wy: number): BattleSquad | null {
+export function getMinimapRect(width: number, height: number): { x: number; y: number; w: number; h: number } {
+  const maxByHeight = Math.max(76, (height * 0.28) / (BATTLE_WORLD_H / BATTLE_WORLD_W));
+  const mw = Math.min(148, maxByHeight, Math.max(82, width * 0.16));
+  const mh = mw * (BATTLE_WORLD_H / BATTLE_WORLD_W);
+  return {
+    x: width - mw - 10,
+    y: height - mh - 10,
+    w: mw,
+    h: mh,
+  };
+}
+
+export function hitTestBattleSquad(state: BattleState, wx: number, wy: number, maxDist = 56): BattleSquad | null {
+  let best: BattleSquad | null = null;
+  let bestD = maxDist;
   for (let i = state.squads.length - 1; i >= 0; i--) {
     const sq = state.squads[i];
     if (sq.troops <= 0 || !sq.isSpotted) continue;
-    if (Math.hypot(wx - sq.x, wy - sq.y) < 52) return sq;
+    const d = Math.hypot(wx - sq.x, wy - sq.y);
+    if (d < bestD) {
+      bestD = d;
+      best = sq;
+    }
   }
-  return null;
+  return best;
 }
 
 export function hitTestWall(state: BattleState, wx: number, wy: number): string | null {
@@ -837,10 +855,7 @@ function drawWeatherParticles(ctx: CanvasRenderingContext2D, state: BattleState)
 }
 
 function drawMinimap(ctx: CanvasRenderingContext2D, width: number, height: number, state: BattleState, cam: BattleCamera): void {
-  const mw = Math.min(148, Math.max(96, width * 0.13));
-  const mh = mw * (BATTLE_WORLD_H / BATTLE_WORLD_W);
-  const mx = width - mw - 12;
-  const my = height - mh - 12;
+  const { x: mx, y: my, w: mw, h: mh } = getMinimapRect(width, height);
   ctx.save();
   ctx.fillStyle = 'rgba(16, 12, 9, 0.82)';
   ctx.strokeStyle = 'rgba(198, 151, 73, 0.65)';

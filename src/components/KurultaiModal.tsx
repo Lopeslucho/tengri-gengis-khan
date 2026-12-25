@@ -146,8 +146,7 @@ export function KurultaiModal({
                     </div>
                     <select
                       id={`select-ulus-${theater}`}
-                      className="search-input"
-                      style={{ width: 240 }}
+                      className="search-input ulus-select"
                       value={currGovId ?? ''}
                       onChange={(e) => onAssignUlus(theater, e.target.value || null)}
                     >

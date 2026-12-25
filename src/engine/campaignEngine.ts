@@ -139,6 +139,10 @@ export function buildBattleModifiers(state: CampaignState, regionId?: string): B
     fireBombsUnlocked: state.enactedYassa.includes('gunpowder_bombs'),
     sabotagedWalls: sabotaged,
     defenderMoralePenalty: sabotaged ? (hasVirtue(state, 'se_4') ? 20 : 12) : 0,
+    attackMultiplier:
+      (state.enactedYassa.includes('meritocracy_law') ? 1.1 : 1) *
+      (state.enactedYassa.includes('keshig_charter') ? 1.12 : 1),
+    siegeRangeMultiplier: state.enactedYassa.includes('counterweight_huihui') ? 1.25 : 1,
   };
 }
 
@@ -738,10 +742,21 @@ export function getSpyCostMult(state: CampaignState): number {
   return hasVirtue(state, 'se_2') ? 0.7 : 1.0;
 }
 
+export function getSabotageCost(state: CampaignState): { silver: number; engineers: number } {
+  const mult = getSpyCostMult(state);
+  return {
+    silver: Math.round(80 * mult),
+    engineers: Math.max(2, Math.round(6 * mult)),
+  };
+}
+
 export function performSpyInfiltrate(state: CampaignState, regionId: string): { state: CampaignState; ok: boolean; message: string } {
   const rs = state.regions[regionId];
   const r = REGION_MAP[regionId];
   if (!rs || !r || rs.owner === 'borjigin') return { state, ok: false, message: 'Selecciona una región extranjera.' };
+  if ((rs.spyTurns ?? 0) >= 3) {
+    return { state, ok: false, message: `Ya tienes espías activos en ${r.name} (${rs.spyTurns} est. restantes).` };
+  }
   const costSilver = Math.round(55 * getSpyCostMult(state));
   if (state.resources.silver < costSilver) return { state, ok: false, message: `Requiere ${costSilver} plata.` };
 
@@ -774,6 +789,13 @@ export function performBribeDefectors(state: CampaignState, regionId: string): {
   const rs = state.regions[regionId];
   const r = REGION_MAP[regionId];
   if (!rs || !r || rs.owner === 'borjigin') return { state, ok: false, message: 'Selecciona una región rival.' };
+  if (rs.lastBribeTurn !== undefined && state.turn - rs.lastBribeTurn < 3) {
+    const wait = 3 - (state.turn - rs.lastBribeTurn);
+    return { state, ok: false, message: `Los guardias están alerta en ${r.name}. Espera ${wait} estación(es).` };
+  }
+  if (rs.garrisonStrength <= 100) {
+    return { state, ok: false, message: `La guarnición de ${r.name} ya está diezmada.` };
+  }
   const costSilver = Math.round(95 * getSpyCostMult(state));
   const costSuu = Math.round(12 * getSpyCostMult(state));
   if (state.resources.silver < costSilver || state.resources.suu < costSuu) {
@@ -786,14 +808,33 @@ export function performBribeDefectors(state: CampaignState, regionId: string): {
       ...rs,
       garrisonStrength: Math.max(90, Math.round(rs.garrisonStrength * 0.7)),
       unrest: Math.min(100, rs.unrest + 16),
+      lastBribeTurn: state.turn,
     },
   };
-  const nearestPlayerArmy = state.armies.find((a) => a.owner === 'borjigin');
-  const nextArmies = state.armies.map((a) =>
-    a.id === nearestPlayerArmy?.id
-      ? { ...a, units: { ...a.units, auxiliary_infantry: (a.units.auxiliary_infantry ?? 0) + 1 } }
-      : a,
-  );
+
+  // Reduce 1 squad from enemy army in this region if > 1 squad
+  let nextArmies = state.armies.map((a) => {
+    if (a.owner !== rs.owner || a.regionId !== regionId) return a;
+    if (totalSquads(a.units) <= 1) return a;
+    const u = { ...a.units };
+    const dropKey = (Object.keys(u) as UnitArchetype[]).find((k) => u[k] > 0);
+    if (dropKey) u[dropKey] = u[dropKey] - 1;
+    return { ...a, units: u };
+  });
+
+  // Add +1 auxiliary ONLY to a Mongol army with room (< 9 squads)
+  const recipientArmy =
+    nextArmies.find((a) => a.id === state.selectedArmyId && a.owner === 'borjigin' && totalSquads(a.units) < 9) ??
+    nextArmies.find((a) => a.owner === 'borjigin' && totalSquads(a.units) < 9);
+  let gainedAux = false;
+  if (recipientArmy) {
+    gainedAux = true;
+    nextArmies = nextArmies.map((a) =>
+      a.id === recipientArmy.id
+        ? { ...a, units: { ...a.units, auxiliary_infantry: (a.units.auxiliary_infantry ?? 0) + 1 } }
+        : a,
+    );
+  }
 
   const next = grantKhanXp({
     ...state,
@@ -811,12 +852,20 @@ export function performBribeDefectors(state: CampaignState, regionId: string): {
         year: state.year,
         season: state.season,
         title: `Desertores en ${r.name}`,
-        text: `Guarnición debilitada un 30%; auxiliares desertores se unen a tu estandarte.`,
+        text: gainedAux
+          ? `Guarnición debilitada un 30%; auxiliares desertores se unen a ${recipientArmy!.name}.`
+          : `Guarnición debilitada un 30%; tus ejércitos ya están al máximo de 9 escuadrones.`,
         type: 'espionage',
       },
     ],
   }, 20);
-  return { ok: true, message: `Desertores sobornados en ${r.name}: +1 Auxiliares y -30% guarnición.`, state: next };
+  return {
+    ok: true,
+    message: gainedAux
+      ? `Desertores sobornados en ${r.name}: +1 Auxiliares y -30% guarnición.`
+      : `Desertores sobornados en ${r.name}: -30% guarnición (ejércitos llenos 9/9).`,
+    state: next,
+  };
 }
 
 export function performSabotageWalls(state: CampaignState, regionId: string): { state: CampaignState; ok: boolean; message: string } {
@@ -824,8 +873,7 @@ export function performSabotageWalls(state: CampaignState, regionId: string): { 
   const r = REGION_MAP[regionId];
   if (!rs || !r || rs.owner === 'borjigin') return { state, ok: false, message: 'Selecciona una fortaleza rival.' };
   if (rs.sabotaged) return { state, ok: false, message: 'Esta región ya fue saboteada.' };
-  const costSilver = Math.round(80 * getSpyCostMult(state));
-  const costEng = Math.max(2, Math.round(6 * getSpyCostMult(state)));
+  const { silver: costSilver, engineers: costEng } = getSabotageCost(state);
   if (state.resources.silver < costSilver || state.resources.engineers < costEng) {
     return { state, ok: false, message: `Requiere ${costSilver} plata y ${costEng} ingenieros.` };
   }
@@ -940,38 +988,54 @@ export function performTerrorUltimatum(state: CampaignState, regionId: string): 
 
 /* ================= Recruitment, Infrastructure, Yassa, Ulus ================= */
 
+export function getRecruitCost(
+  state: CampaignState,
+  armyId: string,
+  archetype: UnitArchetype,
+): { silver: number; horses: number; supplies: number; engineers: number; canAfford: boolean; reason?: string } {
+  const army = state.armies.find((a) => a.id === armyId);
+  const stats = UNIT_STATS[archetype];
+  const stage = getKhanLifeStage(state.year);
+  const disc =
+    (state.enactedYassa.includes('meritocracy_law') ? 0.85 : 1) *
+    (archetype === 'horse_archer' && stage.id === 'fugitive' ? 0.9 : 1);
+  const region = army ? state.regions[army.regionId] : undefined;
+  const hasWorkshop = Boolean(region?.buildings.includes('engineer_workshop'));
+  const silver = Math.round(stats.costSilver * disc);
+  const horses = Math.round(stats.costHorses * disc);
+  const supplies = Math.round(stats.costSupplies * disc);
+  const engineers = archetype === 'siege_trebuchet' ? (hasWorkshop ? 10 : (stats.costEngineers ?? 18)) : (stats.costEngineers ?? 0);
+
+  if (!army || army.owner !== 'borjigin') {
+    return { silver, horses, supplies, engineers, canAfford: false, reason: 'Selecciona un ejército mongol.' };
+  }
+  if (!region || region.owner !== 'borjigin') {
+    return { silver, horses, supplies, engineers, canAfford: false, reason: 'Solo puedes reclutar en regiones propias.' };
+  }
+  if (totalSquads(army.units) >= 9) {
+    return { silver, horses, supplies, engineers, canAfford: false, reason: 'Este ejército ya alcanza el máximo táctico de 9 escuadrones.' };
+  }
+  if (
+    state.resources.silver < silver ||
+    state.resources.horses < horses ||
+    state.resources.supplies < supplies ||
+    state.resources.engineers < engineers
+  ) {
+    return { silver, horses, supplies, engineers, canAfford: false, reason: 'Recursos insuficientes para reclutar esta unidad.' };
+  }
+  return { silver, horses, supplies, engineers, canAfford: true };
+}
+
 export function recruitUnit(
   state: CampaignState,
   armyId: string,
   archetype: UnitArchetype,
 ): { state: CampaignState; ok: boolean; message: string } {
   const army = state.armies.find((a) => a.id === armyId);
-  if (!army || army.owner !== 'borjigin') return { state, ok: false, message: 'Selecciona un ejército mongol.' };
-  const region = state.regions[army.regionId];
-  if (!region || region.owner !== 'borjigin') return { state, ok: false, message: 'Solo puedes reclutar en regiones propias.' };
-  if (totalSquads(army.units) >= 9) return { state, ok: false, message: 'Este ejército ya alcanza el máximo táctico de 9 escuadrones.' };
-
   const stats = UNIT_STATS[archetype];
-  if (archetype === 'siege_trebuchet' && !region.buildings.includes('engineer_workshop') && state.resources.engineers < (stats.costEngineers ?? 18)) {
-    return { state, ok: false, message: 'Requiere Taller de Ingenieros o 18 ingenieros.' };
-  }
-
-  const stage = getKhanLifeStage(state.year);
-  const disc =
-    (state.enactedYassa.includes('meritocracy_law') ? 0.85 : 1) *
-    (archetype === 'horse_archer' && stage.id === 'fugitive' ? 0.9 : 1);
-  const silverCost = Math.round(stats.costSilver * disc);
-  const horsesCost = Math.round(stats.costHorses * disc);
-  const suppliesCost = Math.round(stats.costSupplies * disc);
-  const engCost = stats.costEngineers ?? 0;
-
-  if (
-    state.resources.silver < silverCost ||
-    state.resources.horses < horsesCost ||
-    state.resources.supplies < suppliesCost ||
-    state.resources.engineers < engCost
-  ) {
-    return { state, ok: false, message: 'Recursos insuficientes para reclutar esta unidad.' };
+  const cost = getRecruitCost(state, armyId, archetype);
+  if (!cost.canAfford || !army) {
+    return { state, ok: false, message: cost.reason ?? 'No se puede reclutar.' };
   }
 
   const nextArmies = state.armies.map((a) =>
@@ -984,10 +1048,10 @@ export function recruitUnit(
       ...state,
       resources: {
         ...state.resources,
-        silver: state.resources.silver - silverCost,
-        horses: state.resources.horses - horsesCost,
-        supplies: state.resources.supplies - suppliesCost,
-        engineers: state.resources.engineers - engCost,
+        silver: state.resources.silver - cost.silver,
+        horses: state.resources.horses - cost.horses,
+        supplies: state.resources.supplies - cost.supplies,
+        engineers: state.resources.engineers - cost.engineers,
       },
       armies: nextArmies,
       onboardingStep: state.onboardingStep === 1 ? 2 : state.onboardingStep,
@@ -1047,6 +1111,7 @@ export function assignCommander(state: CampaignState, armyId: string, characterI
 }
 
 export function assignUlusGovernor(state: CampaignState, theater: TheaterId, characterId: string | null): CampaignState {
+  if (state.ulus[theater] === characterId) return state;
   if (characterId && (!state.characters[characterId]?.recruited || !state.characters[characterId]?.alive)) return state;
   const nextUlus = { ...state.ulus, [theater]: characterId };
   const label = characterId ? state.characters[characterId].name : 'Sin gobernador';
@@ -1068,6 +1133,7 @@ export function assignUlusGovernor(state: CampaignState, theater: TheaterId, cha
 }
 
 export function designateHeir(state: CampaignState, characterId: string): CampaignState {
+  if (state.designatedHeirId === characterId) return state;
   const ch = state.characters[characterId];
   if (!ch || !ch.isHeirCandidate || !ch.alive) return state;
   const nextChars = { ...state.characters };
@@ -1079,10 +1145,13 @@ export function designateHeir(state: CampaignState, characterId: string): Campai
       };
     }
   }
+  const wasUnset = state.designatedHeirId === null;
   return {
     ...state,
     designatedHeirId: characterId,
-    dynasticFriction: Math.max(0, state.dynasticFriction - 12),
+    dynasticFriction: wasUnset
+      ? Math.max(0, state.dynasticFriction - 12)
+      : Math.min(100, state.dynasticFriction + 5),
     characters: nextChars,
     chronicle: [
       ...state.chronicle,
@@ -1152,6 +1221,7 @@ export function applyDiplomacyAction(
   if (!dip || dip.status === 'defeated') return { state, ok: false, message: 'Facción ya derrotada.' };
 
   if (action === 'declare_war') {
+    if (dip.status === 'war') return { state, ok: false, message: `Ya estás en guerra con ${f.shortName}.` };
     return {
       ok: true,
       message: `¡Guerra declarada contra ${f.name}!`,
@@ -1163,6 +1233,7 @@ export function applyDiplomacyAction(
     };
   }
   if (action === 'offer_peace') {
+    if (dip.status !== 'war') return { state, ok: false, message: `No estás en guerra con ${f.shortName}.` };
     if (state.resources.silver < 80) return { state, ok: false, message: 'Requiere 80 plata para embajada de tregua.' };
     return {
       ok: true,
@@ -1170,13 +1241,22 @@ export function applyDiplomacyAction(
       state: {
         ...state,
         resources: { ...state.resources, silver: state.resources.silver - 80 },
-        diplomacy: { ...state.diplomacy, [factionId]: { ...dip, status: 'truce', truceTurns: 4, opinion: Math.min(20, dip.opinion + 20) } },
+        diplomacy: { ...state.diplomacy, [factionId]: { ...dip, status: 'truce', truceTurns: 4, opinion: Math.min(20, dip.opinion + 20), lastActionTurn: state.turn } },
       },
     };
   }
   if (action === 'demand_tribute') {
-    if (state.terror < 40 && state.resources.suu < 60) {
-      return { state, ok: false, message: `${f.shortName} se niega. Requiere Terror ≥ 40 o Suu ≥ 60.` };
+    if (dip.status === 'war') return { state, ok: false, message: `No puedes exigir tributo a ${f.shortName} en plena guerra abierta.` };
+    if (dip.status === 'vassal') return { state, ok: false, message: `${f.shortName} ya rinde vasallaje.` };
+    if (dip.lastActionTurn > 0 && state.turn - dip.lastActionTurn < 4) {
+      const wait = 4 - (state.turn - dip.lastActionTurn);
+      return { state, ok: false, message: `${f.shortName} ya pagó tributo recientemente. Espera ${wait} estación(es).` };
+    }
+    if (state.terror < 45 && state.resources.suu < 65) {
+      return { state, ok: false, message: `${f.shortName} se niega. Requiere Terror ≥ 45 o Suu ≥ 65.` };
+    }
+    if (dip.opinion <= -75 && state.terror < 75) {
+      return { state, ok: false, message: `${f.shortName} odia tu estandarte (necesitas Terror ≥ 75 para doblegarlos).` };
     }
     return {
       ok: true,
@@ -1184,7 +1264,10 @@ export function applyDiplomacyAction(
       state: {
         ...state,
         resources: { ...state.resources, silver: state.resources.silver + 160, horses: state.resources.horses + 90 },
-        diplomacy: { ...state.diplomacy, [factionId]: { ...dip, opinion: dip.opinion - 15, lastActionTurn: state.turn } },
+        diplomacy: {
+          ...state.diplomacy,
+          [factionId]: { ...dip, opinion: Math.max(-100, dip.opinion - 18), lastActionTurn: state.turn },
+        },
       },
     };
   }
@@ -1318,6 +1401,35 @@ export function buildBattleConfigFromCampaign(state: CampaignState): BattleConfi
   };
 }
 
+function applyProportionalCasualties(units: ArmyUnitComposition, lossRatio: number): ArmyUnitComposition {
+  const total = totalSquads(units);
+  if (total <= 1 || lossRatio < 0.22) return units;
+  const squadsToLose = Math.min(total - 1, Math.floor(lossRatio * total * 0.85));
+  if (squadsToLose <= 0) return units;
+  const next = { ...units };
+  const dropOrder: UnitArchetype[] = [
+    'auxiliary_infantry',
+    'crossbow_infantry',
+    'horse_archer',
+    'heavy_lancer',
+    'heavy_knight',
+    'siege_trebuchet',
+    'war_elephant',
+    'veteran_mangudai',
+  ];
+  let left = squadsToLose;
+  for (let pass = 0; pass < 9 && left > 0; pass++) {
+    for (const arch of dropOrder) {
+      if (left <= 0) break;
+      if ((next[arch] ?? 0) > 0 && totalSquads(next) > 1) {
+        next[arch] -= 1;
+        left -= 1;
+      }
+    }
+  }
+  return next;
+}
+
 export function resolveCampaignBattleResult(
   state: CampaignState,
   result: 'victory' | 'defeat',
@@ -1327,6 +1439,14 @@ export function resolveCampaignBattleResult(
   if (!pb) return state;
   const region = REGION_MAP[pb.regionId];
   const spoilsMult = state.enactedYassa.includes('spoils_order') ? 1.25 : 1;
+  const playerLossRatio = Math.min(
+    0.9,
+    Math.max(0, battleStats.playerCasualties / Math.max(1, battleStats.playerStartTroops)),
+  );
+  const enemyLossRatio = Math.min(
+    0.9,
+    Math.max(0, battleStats.enemyCasualties / Math.max(1, battleStats.enemyStartTroops)),
+  );
 
   if (result === 'victory') {
     let next: CampaignState = {
@@ -1349,7 +1469,16 @@ export function resolveCampaignBattleResult(
       },
       armies: state.armies
         .filter((a) => a.id !== pb.defenderArmyId)
-        .map((a) => (a.id === pb.attackerArmyId ? { ...a, regionId: pb.regionId, veterancy: Math.min(100, a.veterancy + 12) } : a)),
+        .map((a) =>
+          a.id === pb.attackerArmyId
+            ? {
+                ...a,
+                regionId: pb.regionId,
+                veterancy: Math.min(100, a.veterancy + 12),
+                units: applyProportionalCasualties(a.units, playerLossRatio),
+              }
+            : a,
+        ),
       chronicle: [
         ...state.chronicle,
         {
@@ -1357,7 +1486,7 @@ export function resolveCampaignBattleResult(
           year: state.year,
           season: state.season,
           title: `Victoria en ${region?.name ?? pb.regionId}`,
-          text: `Derrotaste a ${FACTIONS[pb.defenderFaction].shortName} (${battleStats.enemyCasualties} bajas enemigas, ${battleStats.mangudaiBaits} cebos mangudai, ${battleStats.nergeEncirclements} cercos nerge).`,
+          text: `Derrotaste a ${FACTIONS[pb.defenderFaction].shortName} (${battleStats.enemyCasualties} bajas enemigas, ${battleStats.playerCasualties} propias, ${battleStats.mangudaiBaits} cebos mangudai, ${battleStats.nergeEncirclements} cercos nerge).`,
           type: 'battle',
         },
       ],
@@ -1366,12 +1495,33 @@ export function resolveCampaignBattleResult(
     return next;
   }
 
+  const nextRegions = { ...state.regions };
+  if (nextRegions[pb.regionId]) {
+    nextRegions[pb.regionId] = {
+      ...nextRegions[pb.regionId],
+      garrisonStrength: Math.max(90, nextRegions[pb.regionId].garrisonStrength - Math.round(battleStats.enemyCasualties * 0.45)),
+    };
+  }
+
   return {
     ...state,
     pendingBattle: null,
     battlesLost: state.battlesLost + 1,
     resources: { ...state.resources, suu: Math.max(0, state.resources.suu - 8) },
-    armies: state.armies.map((a) => (a.id === pb.attackerArmyId ? { ...a, morale: Math.max(40, a.morale - 22) } : a)),
+    regions: nextRegions,
+    armies: state.armies.map((a) => {
+      if (a.id === pb.attackerArmyId) {
+        return {
+          ...a,
+          morale: Math.max(40, a.morale - 22),
+          units: applyProportionalCasualties(a.units, playerLossRatio),
+        };
+      }
+      if (a.id === pb.defenderArmyId) {
+        return { ...a, units: applyProportionalCasualties(a.units, enemyLossRatio) };
+      }
+      return a;
+    }),
     chronicle: [
       ...state.chronicle,
       {
@@ -1379,7 +1529,7 @@ export function resolveCampaignBattleResult(
         year: state.year,
         season: state.season,
         title: `Retirada en ${region?.name ?? pb.regionId}`,
-        text: `Tu hueste se repliega tras duro combate (${battleStats.playerCasualties} bajas).`,
+        text: `Tu hueste se repliega tras duro combate (${battleStats.playerCasualties} bajas propias, ${battleStats.enemyCasualties} causadas).`,
         type: 'battle',
       },
     ],
@@ -1519,19 +1669,17 @@ export function resolveEventChoice(state: CampaignState, choiceId: string): Camp
     }
   }
 
-  let armies = state.armies;
+  let armies = state.armies.map((a) => ({ ...a, units: { ...a.units } }));
   if (ef.addUnitToCapital) {
-    const first = armies.find((a) => a.owner === 'borjigin');
-    if (first) {
-      armies = armies.map((a) => {
-        if (a.id !== first.id) return a;
-        const u: ArmyUnitComposition = { ...a.units };
-        for (const [k, v] of Object.entries(ef.addUnitToCapital!)) {
-          const uk = k as UnitArchetype;
-          u[uk] = (u[uk] ?? 0) + (v ?? 0);
-        }
-        return { ...a, units: u };
-      });
+    for (const [k, v] of Object.entries(ef.addUnitToCapital)) {
+      const uk = k as UnitArchetype;
+      let count = Math.max(0, Math.floor(v ?? 0));
+      while (count > 0) {
+        const target = armies.find((a) => a.owner === 'borjigin' && totalSquads(a.units) < 9);
+        if (!target) break;
+        target.units[uk] = (target.units[uk] ?? 0) + 1;
+        count -= 1;
+      }
     }
   }
 

@@ -46,6 +46,7 @@ export function MainMenu({
         src={artUrl('hero_temujin_banner.jpg')}
         alt="Gengis Khan alzando el Nueve Estandarte sobre el valle del río Onon"
         className="menu-backdrop"
+        onError={(e) => { e.currentTarget.style.display = 'none'; }}
       />
       <div className="menu-scrim" />
 

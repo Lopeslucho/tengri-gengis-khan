@@ -270,9 +270,9 @@ export function screenToWorld(
   };
 }
 
-export function hitTestRegion(wx: number, wy: number): string | null {
+export function hitTestRegion(wx: number, wy: number, maxDist = 38): string | null {
   let bestId: string | null = null;
-  let bestD = 36;
+  let bestD = maxDist;
   for (const r of REGIONS) {
     const d = Math.hypot(wx - r.x, wy - r.y);
     if (d < bestD) {
